@@ -24,6 +24,17 @@ docs/*.run.xml
 docs/*.synctex.gz
 docs/*.toc
 
+# Secretos, claves privadas y variables de entorno locales (NUNCA versionar)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+pgdata/
+
 # Sistema operativo / IDE
 .DS_Store
 Thumbs.db
