@@ -341,6 +341,34 @@ Asignatura: Aplicaciones Distribuidas (ISR-701) — SPA 2026-2027
 
 ---
 
+## Sesión 12 — 02/12/2026
+
+- **Hora:** 15:30 – 23:40
+- **Modalidad:** Trabajo técnico en repositorio local, consulta de retroalimentación docente y verificación bibliográfica en Crossref (Entrega 2 — `TA-PFC-E2`)
+- **Presentes:** Heiner Ariel Zambrano Ronquillo
+
+### Temas tratados
+1. Revisión integral de la retroalimentación docente de `TA-PFC-E1` y sincronización con los avances iniciales de la Entrega 2 en `origin/main` (`ADR-003` a `ADR-005`, `OfertaService.VerificarVacante` en `proto/bolsa_uteq.proto`, `api/openapi.yaml` y la versión 2.0 base de `docs/main.tex`), estructurando el trabajo de calidad para los Issues `#35`, `#36`, `#37` y `#7`.
+2. Consulta bibliográfica en revistas IEEE indexadas (2021–2025) y verificación directa contra la API oficial de Crossref (`https://api.crossref.org/works/<doi>`) de cinco nuevos artículos científicos sobre seguridad inter-servicios (`haindl2024security`), pruebas de robustez de servicios REST (`laranjeiro2021rest`), inyección de fallos en microservicios (`yu2025fault`), control de alta disponibilidad en contenedores (`ramasamy2023hacm`) y observabilidad forense en infraestructuras contenerizadas (`monteiro2023observability`), ampliando `docs/referencias.bib` de 13 a **18 referencias** verificadas (`17` artículos con DOI exacto).
+3. Implementación del verificador QA automatizado `scripts/verificar_referencias_doi.py` y su suite de pruebas `tests/test_referencias_bib.py` para auditar de forma reproducible los metadatos DOI contra Crossref y la cobertura bidireccional `18/18` con `docs/main.tex`, blindando al equipo frente al criterio de piso de referencias en E2–E4.
+4. Actualización de `docs/main.tex` sobre la versión 2.0 del informe para atender las observaciones de E1 dentro del Issue `#35`: proyección cuantitativa de las consecuencias del problema al semestre `SPA 2026-2027` (Sección 2), refuerzo de criterios de aceptación observables y comprobables en los 10 RF (`RF-01`–`RF-10`), incorporación de la necesidad de origen de las entrevistas (`E1`–`E4`) directamente en la Tabla de RNF (`RNF-01`–`RNF-06`) e integración orgánica de las 5 nuevas citas IEEE (`18/18` citas resueltas).
+
+### Decisiones tomadas
+| # | Decisión | Responsable | Evidencia |
+| :--- | :--- | :--- | :--- |
+| D26 | Ampliar `docs/referencias.bib` a 18 referencias con cinco artículos IEEE (2021–2025), automatizar la auditoría de metadatos DOI contra Crossref en `scripts/verificar_referencias_doi.py` y `tests/test_referencias_bib.py`, y alinear los criterios comprobables de `RF-01`–`RF-10` y el vínculo entrevista–RNF con `ADR-003`, `ADR-004` y `proto/bolsa_uteq.proto`. | Heiner | `docs/referencias.bib`, `scripts/verificar_referencias_doi.py`, `tests/test_referencias_bib.py`, `docs/main.tex` — issue #35 |
+
+### Problemas resueltos
+- Se contrastaron en vivo contra Crossref los 17 DOIs de artículos indexados en `docs/referencias.bib` mediante `scripts/verificar_referencias_doi.py` y `tests/test_referencias_bib.py` (`23/23` pruebas `OK`), confirmando 0 discrepancias en DOI, título, revista, año y apellidos de autores.
+- Se sincronizaron los ajustes del Issue `#35` sobre el commit `83c2f13` de `docs/main.tex` v2.0 sin sobrescribir la portada, el registro de cambios ni la subsección de costos de distribución, verificando compilación limpia (`pdflatex -> biber -> pdflatex -> pdflatex`) con `0` errores, `0` `Overfull \hbox` y `18/18` citas IEEE resueltas.
+
+### Pendientes para la próxima sesión
+- [ ] Auditar y validar sin errores `/api/openapi.yaml` con captura fechada y pruebas automatizadas de esquema y `ErrorResponse` (Issue `#36`).
+- [ ] Documentar en `docs/main.tex` la política parametrizada de resiliencia (*timeouts*, reintentos, *circuit breaker*), la matriz completa `RF-01..RF-10 <-> microservicio <-> REST/gRPC/AMQP` y la actualización de CAP/PACELC y riesgos E2 (Issue `#37`).
+- [ ] Implementar la suite de pruebas de integración entre contenedores Docker y validación de contratos API/gRPC (Issue `#7`).
+
+---
+
 <!-- Plantilla para nuevas sesiones (copiar debajo)
 
 ## Sesión N — DD/MM/2026
