@@ -29,6 +29,10 @@ tags:
     description: servicio-perfiles. Expediente, CV y favoritos del graduado (RF-01, RF-04, RF-08)
   - name: Ofertas
     description: servicio-ofertas. Catálogo, publicación y validación de vacantes (RF-03, RF-07, RF-09)
+  - name: Postulaciones
+    description: servicio-postulaciones. Registro idempotente y seguimiento (RF-05, RF-06, RF-08, RNF-05)
+  - name: Reportes
+    description: servicio-reportes. Empleabilidad y auditoría (RF-09, RNF-06)
 
 security:
   - BearerAuth: []
@@ -602,6 +606,227 @@ paths:
         '503': { $ref: '#/components/responses/ServicioNoDisponible' }
         default: { $ref: '#/components/responses/ErrorInesperado' }
 
+  # ------------------------------------------------------------ Postulaciones
+  /api/v1/postulaciones:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Postulaciones]
+      operationId: listarPostulaciones
+      summary: Listar postulaciones
+      description: El GRADUADO ve las suyas, la EMPRESA las de sus ofertas y el ADMIN todas.
+      x-roles: [GRADUADO, EMPRESA, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - { name: ofertaId, in: query, schema: { type: string, format: uuid }, example: 3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05 }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoPostulacion' }, example: ENVIADA }
+      responses:
+        '200':
+          description: Página de postulaciones
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaPostulaciones' }
+              example:
+                contenido:
+                  - &postulacion
+                    id: c4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e07
+                    graduadoId: 7c1f0a52-6f0b-4f0e-9b57-2a4f5d1c8e01
+                    ofertaId: 3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05
+                    estado: ENVIADA
+                    historial:
+                      - { estado: ENVIADA, cambiadoEn: '2026-12-02T16:30:00Z' }
+                    creadaEn: '2026-12-02T16:30:00Z'
+                pagina: { page: 1, size: 20, totalElementos: 1, totalPaginas: 1 }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+    post:
+      tags: [Postulaciones]
+      operationId: crearPostulacion
+      summary: Postular a una vacante
+      description: |
+        Verifica por gRPC la elegibilidad (PerfilService) y la vacante (OfertaService).
+        - Repetir la misma `Idempotency-Key` con el mismo cuerpo devuelve la postulación original con 200.
+        - Otra postulación a la misma oferta, o la misma clave con otro cuerpo, responde 409 (RNF-05).
+        - Graduado no elegible: 403. Oferta inexistente: 404. Oferta no disponible: 409.
+      x-roles: [GRADUADO]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostulacionRequest' }
+            example:
+              ofertaId: 3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05
+      responses:
+        '200':
+          description: Reintento idempotente; se devuelve la postulación ya registrada
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Postulacion' }
+              example: *postulacion
+        '201':
+          description: Postulación registrada
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Postulacion' }
+              example: *postulacion
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
+  /api/v1/postulaciones/{postulacionId}:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - $ref: '#/components/parameters/PostulacionId'
+    get:
+      tags: [Postulaciones]
+      operationId: obtenerPostulacion
+      summary: Consultar una postulación y su historial
+      x-roles: [GRADUADO, EMPRESA, ADMIN]
+      responses:
+        '200':
+          description: Detalle de la postulación
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Postulacion' }
+              example: *postulacion
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
+  /api/v1/postulaciones/{postulacionId}/estado:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - $ref: '#/components/parameters/PostulacionId'
+    put:
+      tags: [Postulaciones]
+      operationId: cambiarEstadoPostulacion
+      summary: Cambiar el estado de una postulación
+      description: Solo la EMPRESA dueña de la oferta. Una transición no permitida responde 409.
+      x-roles: [EMPRESA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CambioEstadoRequest' }
+            example: { estado: EN_REVISION }
+      responses:
+        '200':
+          description: Estado actualizado
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Postulacion' }
+              example:
+                id: c4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e07
+                graduadoId: 7c1f0a52-6f0b-4f0e-9b57-2a4f5d1c8e01
+                ofertaId: 3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05
+                estado: EN_REVISION
+                historial:
+                  - { estado: ENVIADA, cambiadoEn: '2026-12-02T16:30:00Z' }
+                  - { estado: EN_REVISION, cambiadoEn: '2026-12-03T14:00:00Z' }
+                creadaEn: '2026-12-02T16:30:00Z'
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
+  # ----------------------------------------------------------------- Reportes
+  /api/v1/reportes/empleabilidad:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Reportes]
+      operationId: reporteEmpleabilidad
+      summary: Indicadores de empleabilidad por carrera
+      x-roles: [ADMIN]
+      parameters:
+        - { name: carrera, in: query, schema: { type: string, maxLength: 100 }, example: Ingeniería en Software }
+        - { name: desde, in: query, schema: { type: string, format: date }, example: '2026-10-01' }
+        - { name: hasta, in: query, schema: { type: string, format: date }, example: '2026-12-31' }
+      responses:
+        '200':
+          description: Indicadores agregados
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReporteEmpleabilidad' }
+              example:
+                generadoEn: '2026-12-02T17:00:00Z'
+                indicadores:
+                  - { carrera: Ingeniería en Software, ofertasPublicadas: 12, postulaciones: 40, seleccionados: 5 }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
+  /api/v1/reportes/auditoria:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Reportes]
+      operationId: listarAuditoria
+      summary: Consultar la bitácora de auditoría
+      x-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Página de registros de auditoría
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaAuditoria' }
+              example:
+                contenido:
+                  - id: e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a10
+                    actorId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c09
+                    operacion: oferta.aprobada
+                    recurso: /api/v1/ofertas/3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05
+                    correlationId: 1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b11
+                    ocurridoEn: '2026-12-02T16:00:00Z'
+                pagina: { page: 1, size: 20, totalElementos: 1, totalPaginas: 1 }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
 components:
   securitySchemes:
     BearerAuth:
@@ -629,6 +854,13 @@ components:
       required: false
       schema: { type: string, format: uuid }
       example: 1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b11
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID generado por el cliente; se reutiliza en los reintentos
+      schema: { type: string, format: uuid }
+      example: 6b5a4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c12
     OfertaId:
       name: ofertaId
       in: path
@@ -641,6 +873,13 @@ components:
       required: true
       schema: { type: string, format: uuid }
       example: 7c1f0a52-6f0b-4f0e-9b57-2a4f5d1c8e01
+    PostulacionId:
+      name: postulacionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      example: c4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e07
+
   headers:
     CorrelationId:
       description: Identificador de correlación de la solicitud
@@ -839,6 +1078,10 @@ components:
       type: string
       description: Mismos valores que el enum EstadoOferta de proto/bolsa_uteq.proto
       enum: [PENDIENTE_VALIDACION, APROBADA, RECHAZADA, CERRADA]
+    EstadoPostulacion:
+      type: string
+      enum: [ENVIADA, EN_REVISION, SELECCIONADA, CERRADA]
+
     RegistroRequest:
       type: object
       additionalProperties: false
@@ -1014,3 +1257,79 @@ components:
         motivo: { type: string, nullable: true }
         revisadaPor: { type: string, format: uuid }
         revisadaEn: { type: string, format: date-time }
+
+    PostulacionRequest:
+      type: object
+      additionalProperties: false
+      required: [ofertaId]
+      properties:
+        ofertaId: { type: string, format: uuid }
+    CambioEstadoRequest:
+      type: object
+      additionalProperties: false
+      required: [estado]
+      properties:
+        estado:
+          type: string
+          enum: [EN_REVISION, SELECCIONADA, CERRADA]
+    CambioEstado:
+      type: object
+      required: [estado, cambiadoEn]
+      properties:
+        estado: { $ref: '#/components/schemas/EstadoPostulacion' }
+        cambiadoEn: { type: string, format: date-time }
+    Postulacion:
+      type: object
+      required: [id, graduadoId, ofertaId, estado, historial, creadaEn]
+      properties:
+        id: { type: string, format: uuid }
+        graduadoId: { type: string, format: uuid }
+        ofertaId: { type: string, format: uuid }
+        estado: { $ref: '#/components/schemas/EstadoPostulacion' }
+        historial:
+          type: array
+          items: { $ref: '#/components/schemas/CambioEstado' }
+        creadaEn: { type: string, format: date-time }
+    PaginaPostulaciones:
+      type: object
+      required: [contenido, pagina]
+      properties:
+        contenido:
+          type: array
+          items: { $ref: '#/components/schemas/Postulacion' }
+        pagina: { $ref: '#/components/schemas/Pagina' }
+
+    IndicadorCarrera:
+      type: object
+      required: [carrera, ofertasPublicadas, postulaciones, seleccionados]
+      properties:
+        carrera: { type: string }
+        ofertasPublicadas: { type: integer, minimum: 0 }
+        postulaciones: { type: integer, minimum: 0 }
+        seleccionados: { type: integer, minimum: 0 }
+    ReporteEmpleabilidad:
+      type: object
+      required: [generadoEn, indicadores]
+      properties:
+        generadoEn: { type: string, format: date-time }
+        indicadores:
+          type: array
+          items: { $ref: '#/components/schemas/IndicadorCarrera' }
+    RegistroAuditoria:
+      type: object
+      required: [id, actorId, operacion, recurso, correlationId, ocurridoEn]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        operacion: { type: string }
+        recurso: { type: string }
+        correlationId: { type: string, format: uuid }
+        ocurridoEn: { type: string, format: date-time }
+    PaginaAuditoria:
+      type: object
+      required: [contenido, pagina]
+      properties:
+        contenido:
+          type: array
+          items: { $ref: '#/components/schemas/RegistroAuditoria' }
+        pagina: { $ref: '#/components/schemas/Pagina' }
