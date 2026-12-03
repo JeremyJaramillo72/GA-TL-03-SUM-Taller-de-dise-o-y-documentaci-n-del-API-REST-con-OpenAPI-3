@@ -27,6 +27,8 @@ tags:
     description: servicio-identidad. Cuentas, login, tokens y claves públicas (RNF-04)
   - name: Perfiles
     description: servicio-perfiles. Expediente, CV y favoritos del graduado (RF-01, RF-04, RF-08)
+  - name: Ofertas
+    description: servicio-ofertas. Catálogo, publicación y validación de vacantes (RF-03, RF-07, RF-09)
 
 security:
   - BearerAuth: []
@@ -377,6 +379,229 @@ paths:
         '503': { $ref: '#/components/responses/ServicioNoDisponible' }
         default: { $ref: '#/components/responses/ErrorInesperado' }
 
+  # ------------------------------------------------------------------ Ofertas
+  /api/v1/ofertas:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Ofertas]
+      operationId: listarOfertas
+      summary: Buscar vacantes con filtros y paginación
+      description: |
+        El GRADUADO solo ve ofertas APROBADA y vigentes (RF-03). La EMPRESA ve además las propias en
+        cualquier estado y el ADMIN las ve todas. El filtro `estado` no amplía esa visibilidad.
+      x-roles: [GRADUADO, EMPRESA, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - { name: texto, in: query, description: Busca en título y descripción, schema: { type: string, maxLength: 100 }, example: backend }
+        - { name: carrera, in: query, schema: { type: string, maxLength: 100 }, example: Ingeniería en Software }
+        - { name: ubicacion, in: query, schema: { type: string, maxLength: 100 }, example: Quevedo }
+        - { name: modalidad, in: query, schema: { $ref: '#/components/schemas/Modalidad' }, example: REMOTO }
+        - { name: origen, in: query, schema: { $ref: '#/components/schemas/OrigenOferta' }, example: INTERNA }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoOferta' }, example: APROBADA }
+      responses:
+        '200':
+          description: Página de ofertas
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaOfertas' }
+              example:
+                contenido:
+                  - &ofertaAprobada
+                    id: 3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05
+                    empresaId: b0d4e6f8-2a3c-4e5f-9a7b-1c2d3e4f5a06
+                    titulo: Desarrollador Backend Junior
+                    descripcion: Desarrollo de APIs REST en Python.
+                    carrera: Ingeniería en Software
+                    requisitos: [Python, SQL]
+                    ubicacion: Quevedo
+                    modalidad: HIBRIDO
+                    origen: INTERNA
+                    estado: APROBADA
+                    fechaCierre: '2027-01-15'
+                    fuente: null
+                    enlaceOriginal: null
+                    creadaEn: '2026-12-02T15:20:00Z'
+                    actualizadaEn: '2026-12-02T16:00:00Z'
+                pagina: { page: 1, size: 20, totalElementos: 1, totalPaginas: 1 }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+    post:
+      tags: [Ofertas]
+      operationId: crearOferta
+      summary: Publicar una vacante
+      description: Queda en PENDIENTE_VALIDACION hasta que un ADMIN la revise (RF-07).
+      x-roles: [EMPRESA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OfertaRequest' }
+            example: &ofertaRequest
+              titulo: Desarrollador Backend Junior
+              descripcion: Desarrollo de APIs REST en Python.
+              carrera: Ingeniería en Software
+              requisitos: [Python, SQL]
+              ubicacion: Quevedo
+              modalidad: HIBRIDO
+              fechaCierre: '2027-01-15'
+      responses:
+        '201':
+          description: Oferta creada
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Oferta' }
+              example: &ofertaPendiente
+                id: 3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05
+                empresaId: b0d4e6f8-2a3c-4e5f-9a7b-1c2d3e4f5a06
+                titulo: Desarrollador Backend Junior
+                descripcion: Desarrollo de APIs REST en Python.
+                carrera: Ingeniería en Software
+                requisitos: [Python, SQL]
+                ubicacion: Quevedo
+                modalidad: HIBRIDO
+                origen: INTERNA
+                estado: PENDIENTE_VALIDACION
+                fechaCierre: '2027-01-15'
+                fuente: null
+                enlaceOriginal: null
+                creadaEn: '2026-12-02T15:20:00Z'
+                actualizadaEn: '2026-12-02T15:20:00Z'
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
+  /api/v1/ofertas/{ofertaId}:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - $ref: '#/components/parameters/OfertaId'
+    get:
+      tags: [Ofertas]
+      operationId: obtenerOferta
+      summary: Consultar una vacante
+      description: Una oferta que el rol no puede ver responde 404.
+      x-roles: [GRADUADO, EMPRESA, ADMIN]
+      responses:
+        '200':
+          description: Detalle de la oferta
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Oferta' }
+              example: *ofertaAprobada
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+    put:
+      tags: [Ofertas]
+      operationId: actualizarOferta
+      summary: Actualizar una vacante propia
+      description: Vuelve a PENDIENTE_VALIDACION. Una oferta CERRADA responde 409.
+      x-roles: [EMPRESA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OfertaRequest' }
+            example: *ofertaRequest
+      responses:
+        '200':
+          description: Oferta actualizada
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Oferta' }
+              example: *ofertaPendiente
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+    delete:
+      tags: [Ofertas]
+      operationId: cerrarOferta
+      summary: Cerrar una vacante (borrado lógico)
+      description: Pasa a CERRADA y publica `oferta.cerrada`, que inicia la saga de ADR-004. Repetirlo responde 204.
+      x-roles: [EMPRESA, ADMIN]
+      responses:
+        '204':
+          description: Oferta cerrada
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
+  /api/v1/ofertas/{ofertaId}/revisiones:
+    parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - $ref: '#/components/parameters/OfertaId'
+    post:
+      tags: [Ofertas]
+      operationId: revisarOferta
+      summary: Aprobar o rechazar una vacante pendiente
+      description: El motivo es obligatorio al rechazar (RF-09). Si no está pendiente responde 409.
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevisionRequest' }
+            examples:
+              aprobar:
+                value: { decision: APROBADA }
+              rechazar:
+                value: { decision: RECHAZADA, motivo: La empresa no adjuntó su RUC vigente. }
+      responses:
+        '201':
+          description: Dictamen registrado
+          headers:
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+              example:
+                id: 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a08
+                ofertaId: 3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05
+                decision: APROBADA
+                motivo: null
+                revisadaPor: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c09
+                revisadaEn: '2026-12-02T16:00:00Z'
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/ServicioNoDisponible' }
+        default: { $ref: '#/components/responses/ErrorInesperado' }
+
 components:
   securitySchemes:
     BearerAuth:
@@ -604,6 +829,16 @@ components:
     Rol:
       type: string
       enum: [GRADUADO, EMPRESA, ADMIN]
+    Modalidad:
+      type: string
+      enum: [PRESENCIAL, REMOTO, HIBRIDO]
+    OrigenOferta:
+      type: string
+      enum: [INTERNA, EXTERNA]
+    EstadoOferta:
+      type: string
+      description: Mismos valores que el enum EstadoOferta de proto/bolsa_uteq.proto
+      enum: [PENDIENTE_VALIDACION, APROBADA, RECHAZADA, CERRADA]
     RegistroRequest:
       type: object
       additionalProperties: false
@@ -705,3 +940,77 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Favorito' }
         pagina: { $ref: '#/components/schemas/Pagina' }
+
+    OfertaRequest:
+      type: object
+      additionalProperties: false
+      required: [titulo, descripcion, carrera, requisitos, ubicacion, modalidad, fechaCierre]
+      properties:
+        titulo: { type: string, minLength: 5, maxLength: 120 }
+        descripcion: { type: string, minLength: 10, maxLength: 4000 }
+        carrera: { type: string, minLength: 1, maxLength: 100 }
+        requisitos:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items: { type: string, minLength: 1, maxLength: 200 }
+        ubicacion: { type: string, minLength: 1, maxLength: 100 }
+        modalidad: { $ref: '#/components/schemas/Modalidad' }
+        fechaCierre: { type: string, format: date, description: Debe ser posterior a la fecha actual }
+    Oferta:
+      type: object
+      required: [id, empresaId, titulo, descripcion, carrera, requisitos, ubicacion, modalidad, origen, estado, fechaCierre, fuente, enlaceOriginal, creadaEn, actualizadaEn]
+      properties:
+        id: { type: string, format: uuid }
+        empresaId: { type: string, format: uuid, nullable: true, description: Nulo en ofertas externas }
+        titulo: { type: string }
+        descripcion: { type: string }
+        carrera: { type: string }
+        requisitos:
+          type: array
+          items: { type: string }
+        ubicacion: { type: string }
+        modalidad: { $ref: '#/components/schemas/Modalidad' }
+        origen: { $ref: '#/components/schemas/OrigenOferta' }
+        estado: { $ref: '#/components/schemas/EstadoOferta' }
+        fechaCierre: { type: string, format: date }
+        fuente: { type: string, nullable: true, description: Portal de origen; solo en ofertas externas (RF-10) }
+        enlaceOriginal: { type: string, format: uri, nullable: true, description: Solo en ofertas externas (RF-10) }
+        creadaEn: { type: string, format: date-time }
+        actualizadaEn: { type: string, format: date-time }
+    PaginaOfertas:
+      type: object
+      required: [contenido, pagina]
+      properties:
+        contenido:
+          type: array
+          items: { $ref: '#/components/schemas/Oferta' }
+        pagina: { $ref: '#/components/schemas/Pagina' }
+    RevisionRequest:
+      oneOf:
+        - $ref: '#/components/schemas/Aprobacion'
+        - $ref: '#/components/schemas/Rechazo'
+    Aprobacion:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [APROBADA] }
+        motivo: { type: string, maxLength: 500 }
+    Rechazo:
+      type: object
+      additionalProperties: false
+      required: [decision, motivo]
+      properties:
+        decision: { type: string, enum: [RECHAZADA] }
+        motivo: { type: string, minLength: 5, maxLength: 500 }
+    Revision:
+      type: object
+      required: [id, ofertaId, decision, motivo, revisadaPor, revisadaEn]
+      properties:
+        id: { type: string, format: uuid }
+        ofertaId: { type: string, format: uuid }
+        decision: { type: string, enum: [APROBADA, RECHAZADA] }
+        motivo: { type: string, nullable: true }
+        revisadaPor: { type: string, format: uuid }
+        revisadaEn: { type: string, format: date-time }
