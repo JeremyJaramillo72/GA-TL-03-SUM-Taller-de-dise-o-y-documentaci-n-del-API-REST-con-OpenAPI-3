@@ -62,6 +62,47 @@ class TestContratosGrpc(unittest.TestCase):
             self.assertTrue(hasattr(stub, "VerificarElegibilidad"))
             self.assertTrue(callable(stub.VerificarElegibilidad))
 
+    def test_descriptor_servicio_oferta(self):
+        servicios = bolsa_uteq_pb2.DESCRIPTOR.services_by_name
+        self.assertIn("OfertaService", servicios)
+        metodo = servicios["OfertaService"].methods_by_name["VerificarVacante"]
+        self.assertEqual(metodo.input_type.name, "ConsultaVacanteRequest")
+        self.assertEqual(metodo.output_type.name, "VacanteResponse")
+
+    def test_descriptor_mensajes_vacante(self):
+        esperados = {
+            "ConsultaVacanteRequest": {"oferta_id": (1, FieldDescriptor.TYPE_STRING)},
+            "VacanteResponse": {
+                "disponible": (1, FieldDescriptor.TYPE_BOOL),
+                "oferta_id": (2, FieldDescriptor.TYPE_STRING),
+                "titulo": (3, FieldDescriptor.TYPE_STRING),
+                "empresa_id": (4, FieldDescriptor.TYPE_STRING),
+                "estado": (5, FieldDescriptor.TYPE_ENUM),
+                "fecha_cierre": (6, FieldDescriptor.TYPE_STRING),
+                "motivo": (7, FieldDescriptor.TYPE_STRING),
+            },
+        }
+        for mensaje, campos in esperados.items():
+            with self.subTest(mensaje=mensaje):
+                descriptor = bolsa_uteq_pb2.DESCRIPTOR.message_types_by_name[mensaje]
+                self.assertEqual({c.name: (c.number, c.type) for c in descriptor.fields}, campos)
+
+    def test_enum_estado_oferta_coincide_con_adr_003(self):
+        self.assertEqual(
+            dict(bolsa_uteq_pb2.EstadoOferta.items()),
+            {
+                "ESTADO_OFERTA_NO_ESPECIFICADO": 0,
+                "PENDIENTE_VALIDACION": 1,
+                "APROBADA": 2,
+                "RECHAZADA": 3,
+                "CERRADA": 4,
+            },
+        )
+
+    def test_stub_expone_rpc_verificar_vacante(self):
+        with grpc.insecure_channel("127.0.0.1:50055") as canal:
+            self.assertTrue(callable(bolsa_uteq_pb2_grpc.OfertaServiceStub(canal).VerificarVacante))
+
     def test_serializacion_deserializacion_consulta_graduado_request(self):
         original = bolsa_uteq_pb2.ConsultaGraduadoRequest(
             cedula_o_id="GRAD-TEST-001",

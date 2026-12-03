@@ -24,17 +24,25 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x10\x62olsa_uteq.proto\x12\nbolsa_uteq\"E\n\x17\x43onsultaGraduadoRequest\x12\x13\n\x0b\x63\x65\x64ula_o_id\x18\x01 \x01(\t\x12\x15\n\rcodigo_oferta\x18\x02 \x01(\t\"b\n\x14\x45legibilidadResponse\x12\x10\n\x08\x65legible\x18\x01 \x01(\x08\x12\x17\n\x0fnombre_completo\x18\x02 \x01(\t\x12\x0f\n\x07\x63\x61rrera\x18\x03 \x01(\t\x12\x0e\n\x06motivo\x18\x04 \x01(\t2o\n\rPerfilService\x12^\n\x15VerificarElegibilidad\x12#.bolsa_uteq.ConsultaGraduadoRequest\x1a .bolsa_uteq.ElegibilidadResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x10\x62olsa_uteq.proto\x12\nbolsa_uteq\"E\n\x17\x43onsultaGraduadoRequest\x12\x13\n\x0b\x63\x65\x64ula_o_id\x18\x01 \x01(\t\x12\x15\n\rcodigo_oferta\x18\x02 \x01(\t\"b\n\x14\x45legibilidadResponse\x12\x10\n\x08\x65legible\x18\x01 \x01(\x08\x12\x17\n\x0fnombre_completo\x18\x02 \x01(\t\x12\x0f\n\x07\x63\x61rrera\x18\x03 \x01(\t\x12\x0e\n\x06motivo\x18\x04 \x01(\t\"+\n\x16\x43onsultaVacanteRequest\x12\x11\n\toferta_id\x18\x01 \x01(\t\"\xac\x01\n\x0fVacanteResponse\x12\x12\n\ndisponible\x18\x01 \x01(\x08\x12\x11\n\toferta_id\x18\x02 \x01(\t\x12\x0e\n\x06titulo\x18\x03 \x01(\t\x12\x12\n\nempresa_id\x18\x04 \x01(\t\x12(\n\x06\x65stado\x18\x05 \x01(\x0e\x32\x18.bolsa_uteq.EstadoOferta\x12\x14\n\x0c\x66\x65\x63ha_cierre\x18\x06 \x01(\t\x12\x0e\n\x06motivo\x18\x07 \x01(\t*u\n\x0c\x45stadoOferta\x12!\n\x1d\x45STADO_OFERTA_NO_ESPECIFICADO\x10\x00\x12\x18\n\x14PENDIENTE_VALIDACION\x10\x01\x12\x0c\n\x08\x41PROBADA\x10\x02\x12\r\n\tRECHAZADA\x10\x03\x12\x0b\n\x07\x43\x45RRADA\x10\x04\x32o\n\rPerfilService\x12^\n\x15VerificarElegibilidad\x12#.bolsa_uteq.ConsultaGraduadoRequest\x1a .bolsa_uteq.ElegibilidadResponse2d\n\rOfertaService\x12S\n\x10VerificarVacante\x12\".bolsa_uteq.ConsultaVacanteRequest\x1a\x1b.bolsa_uteq.VacanteResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'bolsa_uteq_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
+  _globals['_ESTADOOFERTA']._serialized_start=423
+  _globals['_ESTADOOFERTA']._serialized_end=540
   _globals['_CONSULTAGRADUADOREQUEST']._serialized_start=32
   _globals['_CONSULTAGRADUADOREQUEST']._serialized_end=101
   _globals['_ELEGIBILIDADRESPONSE']._serialized_start=103
   _globals['_ELEGIBILIDADRESPONSE']._serialized_end=201
-  _globals['_PERFILSERVICE']._serialized_start=203
-  _globals['_PERFILSERVICE']._serialized_end=314
+  _globals['_CONSULTAVACANTEREQUEST']._serialized_start=203
+  _globals['_CONSULTAVACANTEREQUEST']._serialized_end=246
+  _globals['_VACANTERESPONSE']._serialized_start=249
+  _globals['_VACANTERESPONSE']._serialized_end=421
+  _globals['_PERFILSERVICE']._serialized_start=542
+  _globals['_PERFILSERVICE']._serialized_end=653
+  _globals['_OFERTASERVICE']._serialized_start=655
+  _globals['_OFERTASERVICE']._serialized_end=755
 # @@protoc_insertion_point(module_scope)

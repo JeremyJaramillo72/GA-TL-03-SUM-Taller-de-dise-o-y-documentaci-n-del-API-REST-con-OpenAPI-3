@@ -2,8 +2,15 @@ syntax = "proto3";
 
 package bolsa_uteq;
 
+// servicio-perfiles (puerto interno 50051)
 service PerfilService {
   rpc VerificarElegibilidad (ConsultaGraduadoRequest) returns (ElegibilidadResponse);
+}
+
+// servicio-ofertas (puerto interno 50052). Lo invoca servicio-postulaciones
+// antes de registrar una postulacion (RF-05, ADR-004).
+service OfertaService {
+  rpc VerificarVacante (ConsultaVacanteRequest) returns (VacanteResponse);
 }
 
 message ConsultaGraduadoRequest {
@@ -16,4 +23,27 @@ message ElegibilidadResponse {
   string nombre_completo = 2;
   string carrera = 3;
   string motivo = 4;
+}
+
+// Estados de ADR-003. El valor 0 es obligatorio en proto3 y cubre la oferta inexistente.
+enum EstadoOferta {
+  ESTADO_OFERTA_NO_ESPECIFICADO = 0;
+  PENDIENTE_VALIDACION = 1;
+  APROBADA = 2;
+  RECHAZADA = 3;
+  CERRADA = 4;
+}
+
+message ConsultaVacanteRequest {
+  string oferta_id = 1;
+}
+
+message VacanteResponse {
+  bool disponible = 1;        // true solo si esta APROBADA, es interna y no ha vencido
+  string oferta_id = 2;
+  string titulo = 3;
+  string empresa_id = 4;
+  EstadoOferta estado = 5;
+  string fecha_cierre = 6;    // ISO 8601 (AAAA-MM-DD)
+  string motivo = 7;
 }
