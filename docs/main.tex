@@ -11,6 +11,10 @@
 \usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 \usepackage[backend=biber,style=ieee]{biblatex}
+\usepackage{etoolbox}
+
+\emergencystretch=1.8em
+\appto{\bibsetup}{\emergencystretch=2.5em}
 
 \addbibresource{referencias.bib}
 
@@ -19,20 +23,21 @@
 % --- 1. PORTADA OFICIAL ---
 \begin{titlepage}
     \centering
-    \vspace*{1cm}
+    \vspace*{0.6cm}
     {\Large \textbf{UNIVERSIDAD TÉCNICA ESTATAL DE QUEVEDO}}\\[0.2cm]
     {\large Facultad de Ciencias de la Computación}\\[0.2cm]
-    {\large Carrera de Ingeniería en Software}\\[1.2cm]
+    {\large Carrera de Ingeniería en Software}\\[1cm]
 
-    \rule{\linewidth}{0.5mm}\\[0.4cm]
-    {\LARGE \textbf{Bolsa de Empleos para Graduados UTEQ}}\\[0.3cm]
-    {\large Proyecto Fin de Curso — Entrega 1 (TA-PFC-E1):\\Definición, Requisitos y Arquitectura Base del Sistema Distribuido}\\[0.2cm]
-    \rule{\linewidth}{0.5mm}\\[1.2cm]
+    \rule{\linewidth}{0.5mm}\\[0.35cm]
+    {\LARGE \textbf{Bolsa de Empleos para Graduados UTEQ}}\\[0.25cm]
+    {\large Proyecto Fin de Curso — Entrega 2 (TA-PFC-E2):\\Arquitectura de Microservicios, API REST y Contenerización con Docker}\\[0.2cm]
+    {\normalsize \textbf{Estado del proyecto:} Versión 2.0 (Documento acumulativo E1 + E2)}\\[0.15cm]
+    \rule{\linewidth}{0.5mm}\\[0.9cm]
 
-    \textbf{Asignatura:} Aplicaciones Distribuidas (ISR-701)\\[0.2cm]
-    \textbf{Periodo académico:} SPA 2026--2027\\[0.8cm]
+    \textbf{Asignatura:} Aplicaciones Distribuidas (ISR-701)\\[0.15cm]
+    \textbf{Nivel:} Séptimo Nivel \quad|\quad \textbf{Periodo académico:} SPA 2026--2027\\[0.65cm]
 
-    \textbf{Integrantes y roles del equipo:}\\[0.3cm]
+    \textbf{Integrantes y roles del equipo (sin cambios respecto a la Entrega 1):}\\[0.3cm]
     \begin{tabular}{l l}
         \toprule
         \textbf{Estudiante} & \textbf{Rol asignado} \\
@@ -42,13 +47,13 @@
         Heiner Ariel Zambrano Ronquillo & Responsable de Calidad \\
         Luis Alberto Paca Pilataza & Responsable de Documentación \\
         \bottomrule
-    \end{tabular}\\[1cm]
+    \end{tabular}\\[0.85cm]
 
     \textbf{Repositorio público del proyecto:}\\
-    \url{https://github.com/JeremyJaramillo72/TA-PFC-E1-PFC-Entrega-1-Propuesta-y-An-lisis-del-Sistema-Distribuido}\\[1.2cm]
+    \url{https://github.com/JeremyJaramillo72/TA-PFC-E1-PFC-Entrega-1-Propuesta-y-An-lisis-del-Sistema-Distribuido}\\[0.9cm]
 
     \vfill
-    {\large Quevedo, Los Ríos, Ecuador --- 29 de noviembre de 2026}
+    {\large Quevedo, Los Ríos, Ecuador --- 5 de diciembre de 2026}
 \end{titlepage}
 
 \tableofcontents
@@ -61,6 +66,43 @@ La inserción laboral de los graduados de la Universidad Técnica Estatal de Que
 Resolver este problema exige una arquitectura distribuida porque la plataforma combina dos perfiles de carga incompatibles en un despliegue monolítico: operaciones transaccionales interactivas que requieren baja latencia y consistencia fuerte (verificación de elegibilidad y registro único de postulaciones) frente a procesos intensivos en entrada/salida dependientes de terceros, como la recolección periódica de vacantes externas mediante \textit{web scraping} y el despacho de alertas por correo SMTP. Se adopta una arquitectura de microservicios orientados a dominio con bases de datos PostgreSQL aisladas, fachada pública HTTPS/REST tras un \textit{API Gateway}, invocaciones internas síncronas por gRPC con Protocol Buffers y mensajería asíncrona AMQP con RabbitMQ. Esta separación aísla fallos parciales, habilita escalado horizontal selectivo y aplica políticas CAP/PACELC diferenciadas: consistencia fuerte (CP/PC-EC) en Perfiles y Postulaciones, y alta disponibilidad con consistencia eventual (AP/PA-EL) en el catálogo de ofertas y notificaciones.
 
 El alcance planificado cubre las cuatro entregas del periodo académico 2026--2027. En esta primera entrega (E1) se especifican diez requisitos funcionales, seis requisitos no funcionales cuantificados bajo ISO/IEC~25010, los diagramas C4 de contexto y contenedores, los registros ADR-001 y ADR-002, el análisis de riesgos técnicos derivado de FORM-AC-01 y un esqueleto funcional gRPC validado con pruebas automatizadas. En las entregas siguientes se desarrollarán los microservicios contenerizados en Docker (E2), la persistencia distribuida y la ingesta asíncrona (E3), y la validación integral de seguridad, resiliencia y calidad previa a la defensa final (E4).
+
+\section{Registro de cambios respecto de la Entrega 1}
+
+Al pasar de la propuesta base de la Entrega~1 (versión~1.0, etiqueta \texttt{v1.0-E1}) al diseño detallado de microservicios, API REST y contenerización de la Entrega~2 (versión~2.0), el equipo revisó la arquitectura a partir del taller de diseño \texttt{FORM-TL-02} y de las observaciones recibidas sobre E1. Todos los integrantes mantuvieron exactamente sus roles asignados en E1. La Tabla~\ref{tab:registro-cambios-e2} documenta cada decisión modificada, el motivo que la originó, el cambio aplicado y el registro de arquitectura (ADR) o evidencia que la respalda.
+
+\begin{table}[htbp]
+\centering
+\caption{Registro de cambios arquitectónicos y documentales aplicados entre la Entrega~1 y la Entrega~2.}
+\label{tab:registro-cambios-e2}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.3cm}}
+\toprule
+\textbf{Decisión en E1} & \textbf{Observación / evidencia motivadora} & \textbf{Cambio realizado en E2} & \textbf{ADR / Evidencia} \\
+\midrule
+Descomposición inicial en 5 microservicios (\texttt{Perfiles}, \texttt{Ofertas}, \texttt{Postulaciones}, \texttt{Ingesta}, \texttt{Notificaciones}). & Revisión C4 Nivel~3 en \texttt{FORM-TL-02}: \texttt{Perfiles} mezclaba gestión académica con autenticación/2FA; \texttt{BD Ofertas} acoplaba auditoría transversal; \texttt{Ingesta} y \texttt{Notificaciones} carecían de persistencia para deduplicación. & Se amplía a \textbf{7 microservicios} extrayendo \texttt{servicio-identidad} y \texttt{servicio-reportes} (proyección CQRS), asignando 7 bases \texttt{PostgreSQL} exclusivas (\textit{database per service}) e incorporando el cliente móvil sobre el mismo borde. & \texttt{ADR-003}\newline (\texttt{b9b01d5}) \\
+\addlinespace
+Comunicación híbrida preliminar (\texttt{ADR-002}) sin especificar frontera Kong--servicios ni garantía de publicación de eventos. & Taller \texttt{FORM-TL-02}: la transcodificación directa REST$\to$gRPC alteraba el esquema único \texttt{ErrorResponse} de OpenAPI~3 y la publicación directa a bróker permitía pérdida de eventos tras un \texttt{COMMIT} en PostgreSQL. & Kong enruta HTTP/REST a controladores FastAPI para fidelidad exacta con \path{api/openapi.yaml}; gRPC queda para llamadas síncronas internas (\texttt{PerfilService} y nuevo \texttt{OfertaService.VerificarVacante}) con \textit{deadline} de \texttt{2,0 s}, reintentos y \textit{circuit breaker}; RabbitMQ~3.13 incorpora \textbf{Outbox transaccional}, deduplicación por \texttt{event\_id} y \textbf{DLQ}. & \texttt{ADR-004}\newline (\texttt{dea8391},\newline \texttt{9203f25}) \\
+\addlinespace
+Ejecución del esqueleto dependiente de la versión local de Python (\texttt{README.md} de E1). & Observación~3.4 de E1 sobre dependencia del entorno local y requisito de aislamiento real de datos y despliegue reproducible con \texttt{docker compose up}. & Se adopta construcción \texttt{Dockerfile} \textit{multi-stage} sobre \texttt{python:3.12-slim} con usuario no privilegiado (\texttt{appuser}), 7 redes Docker privadas (\texttt{internal: true}) por base de datos, volúmenes nombrados, \texttt{.env.example} sin secretos y arranque condicionado por \texttt{service\_healthy}. & \texttt{ADR-005}\newline (\texttt{dea8391},\newline \texttt{b9b01d5}) \\
+\addlinespace
+Seguridad de borde y control de tasa definidos solo a nivel conceptual (\texttt{RNF-04}). & Revisión \texttt{FORM-TL-02}: exigencia de autenticación sin estado verificable en pasarela, protección frente a fuerza bruta en \textit{login} y respuestas uniformes ante caídas. & Se especifica Kong API Gateway declarativo (\path{gateway/kong.yml}) con validación JWT \texttt{RS256} vía JWKS, control RBAC (\texttt{GRADUADO}, \texttt{EMPRESA}, \texttt{ADMIN}), \textit{rate-limiting} en Redis (\texttt{100 req/min} autenticado y \texttt{10 req/min} en \textit{login}) y códigos \texttt{502/503/504}. & \texttt{ADR-006}\newline (en cierre, \#27/\#29) \\
+\addlinespace
+Seis desbordes de margen (\texttt{Overfull \textbackslash hbox}) en \path{docs/main.tex} y exposición breve de costos distribuidos en E1. & Revisión editorial de E1 para cumplir calidad tipográfica y profundizar en las contrapartidas operativas de adoptar microservicios. & Se ajusta el preámbulo y los anchos de columnas de \texttt{tab:riesgos} y \texttt{tab:aportes} alcanzando \texttt{0} \texttt{Overfull \textbackslash hbox}, y se incorpora la subsección explícita de costos de distribución en la Sección~7. & \path{docs/main.tex}\newline (Issue~\#38) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Alternativas y observaciones evaluadas que no se aplicaron}
+
+Con el fin de mantener la arquitectura proporcionada al tamaño del equipo (cuatro integrantes), los requisitos del dominio y los recursos de despliegue local en Docker, se documentan tres alternativas evaluadas durante \texttt{FORM-TL-02} que se decidió \textbf{no aplicar}:
+
+\begin{itemize}
+    \item \textbf{No incorporar Keycloak como servidor externo de identidad (\texttt{ADR-003}):} aunque centraliza SSO y gestión de usuarios, su consumo elevado de memoria en contenedores sobrecargaría el entorno Docker local junto a siete bases PostgreSQL, Kong y RabbitMQ; en su lugar, \texttt{servicio-identidad} cubre los requisitos reales de \texttt{RNF-04} con JWT \texttt{RS256}, Argon2/bcrypt y JWKS con mínima huella operativa.
+    \item \textbf{No migrar el bróker a Apache Kafka ni usar transcodificación \texttt{grpc-gateway} en Kong (\texttt{ADR-004}):} el caudal real estimado del dominio ($\approx 1\,000$ vacantes externas/mes y 50 usuarios concurrentes en \texttt{RNF-01}) no justifica operar un clúster Kafka/KRaft; asimismo, la transcodificación directa en Kong dificulta respetar con exactitud las cabeceras HTTP y el formato uniforme \texttt{ErrorResponse} de \path{api/openapi.yaml}.
+    \item \textbf{No migrar la orquestación a Kubernetes (Minikube/Kind) en E2 (\texttt{ADR-005}):} la entrega exige demostrar reproducibilidad directa mediante \texttt{docker compose up}; añadir manifiestos de clúster incrementaría la complejidad de mantenimiento sin aportar ventajas funcionales en la prueba de concepto de esta semana.
+\end{itemize}
 
 \section{Contexto y problema}
 
@@ -250,6 +292,17 @@ Despliegue y evolución (RNF-04/06) & Cambios en extractores obligan a redespleg
 \end{tabularx}
 \end{table}
 
+\subsection{Costos y compromisos operativos de distribuir el sistema}
+
+Adoptar microservicios no es gratuito y exige asumir de forma explícita cuatro costos técnicos que no existen en un monolito, documentados en la literatura empírica sobre sistemas distribuidos \cite{aksakalli2021,blinowski2022,laigner2021,waseem2021}:
+
+\begin{enumerate}
+    \item \textbf{Mayor complejidad de infraestructura y orquestación:} el refinamiento a siete microservicios (\texttt{ADR-003}) implica mantener siete bases de datos \texttt{PostgreSQL} aisladas, Kong Gateway, Redis y RabbitMQ en \texttt{docker-compose.yml}, elevando el consumo base de memoria ($\approx 1{,}2\text{ GB}$ RAM) y exigiendo \textit{healthchecks} y secuencias de arranque deterministas (\texttt{ADR-005}).
+    \item \textbf{Latencia de red interna y gobierno de contratos:} reemplazar llamadas locales en memoria por invocaciones de red obliga a serializar mensajes, versionar estrictamente \path{proto/bolsa_uteq.proto} y \path{api/openapi.yaml}, y exponer puertos duales (HTTP hacia el Gateway y gRPC interno) en \texttt{servicio-perfiles} y \texttt{servicio-ofertas} (\texttt{ADR-004}).
+    \item \textbf{Pérdida de transacciones ACID globales:} la regla \textit{database per service} elimina los \texttt{JOIN} y transacciones multi-tabla entre dominios; para preservar integridad sin bloqueo distribuido (2PC), el equipo debe implementar tablas locales \texttt{outbox\_eventos}, control de deduplicación por \texttt{event\_id}, colas de mensajes fallidos (\texttt{DLQ}) y consistencia eventual de segundos en reportes y alertas \cite{laigner2021}.
+    \item \textbf{Observabilidad, resiliencia y pruebas distribuidas:} depurar fallos parciales entre contenedores requiere propagar \texttt{X-Correlation-ID} en cada salto, configurar \textit{timeouts}, reintentos acotados y \textit{circuit breakers} en llamadas síncronas críticas, y sostener pruebas automatizadas de contrato, concurrencia y tolerancia a fallos desde la etapa de diseño \cite{waseem2021}.
+\end{enumerate}
+
 \section{Arquitectura base (Modelo C4)}
 
 Para comunicar la estructura del sistema distribuido en niveles progresivos de abstracción, se adopta el modelo C4 (\textit{Context, Containers, Components, Code}), en consonancia con las prácticas consolidadas de documentación de arquitecturas de software \cite{garces2021}. En esta primera entrega se consolidan tanto la vista de contexto (Nivel~1) como la vista de contenedores (Nivel~2).
@@ -438,7 +491,7 @@ Los riesgos restantes (\textbf{R4}, \textbf{R5} y \textbf{R6}) cubren fallos pro
 \label{tab:riesgos}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.75cm} >{\raggedright\arraybackslash}p{2.9cm} >{\centering\arraybackslash}p{1.25cm} >{\raggedright\arraybackslash}p{1.75cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.95cm}}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.75cm} >{\raggedright\arraybackslash}p{2.65cm} >{\centering\arraybackslash}p{1.25cm} >{\raggedright\arraybackslash}p{2.15cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.80cm}}
 \toprule
 \textbf{Riesgo / Origen} & \textbf{Descripción técnica} & \textbf{Prob. / Imp.} & \textbf{Modelo de fallo} & \textbf{Medida de mitigación} & \textbf{Verificación concreta} \\
 \midrule
@@ -614,7 +667,7 @@ La Tabla~\ref{tab:aportes} consolida la participación verificable de cada integ
 \label{tab:aportes}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{2.1cm}}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.35cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.45cm} >{\raggedright\arraybackslash}p{2.1cm}}
 \toprule
 \textbf{Integrante (GitHub)} & \textbf{Rol} & \textbf{Principales entregables en E1} & \textbf{Commits verificables} & \textbf{Issues} \\
 \midrule

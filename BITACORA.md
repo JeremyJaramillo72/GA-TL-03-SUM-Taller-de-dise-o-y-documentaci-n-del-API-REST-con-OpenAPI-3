@@ -312,6 +312,35 @@ Asignatura: Aplicaciones Distribuidas (ISR-701) — SPA 2026-2027
 
 ---
 
+## Sesión 11 — 02/12/2026
+
+- **Hora:** 21:30 – 23:30 (aprox.)
+- **Modalidad:** Trabajo técnico en repositorio local y coordinación virtual para arranque de la Entrega 2 (`TA-PFC-E2`)
+- **Presentes:** Luis Jeremy Jaramillo Acosta, Kenny Isaías España Vera, Heiner Ariel Zambrano Ronquillo, Luis Alberto Paca Pilataza
+
+### Temas tratados
+1. Cierre formal de la Entrega 1 (`v1.0-E1`) y división de *issues* de la Entrega 2 (`TA-PFC-E2`) y planificación inicial de `E3` en el tablero público `TA-PFC-E1 - Bolsa de Empleos UTEQ`.
+2. Sincronización con `origin/main` integrando la estructura base de 7 microservicios, `.env.example`, `ADR-003`, `ADR-004` y `ADR-005` (Jeremy, `#27`, commits `b9b01d5` y `dea8391`) y la ampliación de `proto/bolsa_uteq.proto` con `OfertaService.VerificarVacante` (Kenny, `#31`, commit `9203f25`).
+3. Actualización de `docs/main.tex` a su **Versión 2.0** (Entrega 2): portada oficial actualizada (`5 de diciembre de 2026`, roles sin cambios), corrección de los 6 desbordes de margen (`Overfull \hbox`) heredados de E1 y ampliación explícita de la subsección de costos y compromisos operativos de distribuir el sistema.
+4. Redacción de la nueva sección **Registro de cambios respecto de la Entrega 1** en `docs/main.tex`, documentando tanto las decisiones modificadas (con vínculo directo a `ADR-003`, `ADR-004`, `ADR-005` y `ADR-006`) como las alternativas evaluadas en `FORM-TL-02` que no se aplicaron (Keycloak, Kafka/`grpc-gateway` y Kubernetes en E2) con su justificación técnica.
+
+### Decisiones tomadas
+| # | Decisión | Responsable | Evidencia |
+| :--- | :--- | :--- | :--- |
+| D24 | Evolucionar el informe acumulativo `docs/main.tex` a Versión 2.0 manteniendo trazabilidad explícita de todos los cambios desde `v1.0-E1` en la tabla `tab:registro-cambios-e2` y ampliando el análisis de costos de distribución. | Luis Paca | `docs/main.tex`, `ADR-003` a `ADR-005` — issue #38 |
+| D25 | Eliminar completamente los 6 avisos `Overfull \hbox` de `docs/main.tex` mediante ajustes de preámbulo (`\emergencystretch`) y anchos en `tab:riesgos` y `tab:aportes`, estableciendo como estándar de E2 compilar con `0` errores y `0` desbordes. | Luis Paca | `docs/main.tex` — issue #38 |
+
+### Problemas resueltos
+- Al sincronizar con `origin/main` (`9203f25`), los PDFs locales sin seguimiento (`docs/main.pdf` y `docs/hoja_sga.pdf`) colisionaban con los versionados en `31f624c`; se retiraron los locales previos y se aplicó *fast-forward* limpio.
+- Se eliminaron los 6 `Overfull \hbox` detectados en `docs/main.tex` (líneas de justificación, `tab:riesgos`, plan del proyecto, `tab:aportes` y bibliografía), validando compilación limpia con `pdflatex -> biber -> pdflatex -> pdflatex`.
+
+### Pendientes para la próxima sesión
+- [ ] Documentar en `docs/main.tex` la arquitectura C4 Nivel 3, *database per service*, rutas de Kong API Gateway y reglas OpenAPI 3 tras el cierre de `#28`, `#29` y `#31` (Issue `#39`).
+- [ ] Documentar la estrategia de contenerización (`Dockerfile` *multi-stage* y `docker-compose.yml`) en el informe acumulativo (Issue `#20`).
+- [ ] Integrar capturas de la prueba de concepto (`docker compose up`, validación `openapi.yaml`, llamadas con/sin token), actualizar `docs/hoja_sga.tex` y verificar mínimo 10 páginas nuevas para E2 (Issue `#40`).
+
+---
+
 <!-- Plantilla para nuevas sesiones (copiar debajo)
 
 ## Sesión N — DD/MM/2026
