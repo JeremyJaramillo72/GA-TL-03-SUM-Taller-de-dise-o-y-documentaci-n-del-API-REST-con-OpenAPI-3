@@ -87,7 +87,7 @@ Comunicación híbrida preliminar (\texttt{ADR-002}) sin especificar frontera Ko
 \addlinespace
 Ejecución del esqueleto dependiente de la versión local de Python (\texttt{README.md} de E1). & Observación~3.4 de E1 sobre dependencia del entorno local y requisito de aislamiento real de datos y despliegue reproducible con \texttt{docker compose up}. & Se adopta construcción \texttt{Dockerfile} \textit{multi-stage} sobre \texttt{python:3.12-slim} con usuario no privilegiado (\texttt{appuser}), 7 redes Docker privadas (\texttt{internal: true}) por base de datos, volúmenes nombrados, \texttt{.env.example} sin secretos y arranque condicionado por \texttt{service\_healthy}. & \texttt{ADR-005}\newline (\texttt{dea8391},\newline \texttt{b9b01d5}) \\
 \addlinespace
-Seguridad de borde y control de tasa definidos solo a nivel conceptual (\texttt{RNF-04}). & Revisión \texttt{FORM-TL-02}: exigencia de autenticación sin estado verificable en pasarela, protección frente a fuerza bruta en \textit{login} y respuestas uniformes ante caídas. & Se especifica Kong API Gateway declarativo (\path{gateway/kong.yml}) con validación JWT \texttt{RS256} vía JWKS, control RBAC (\texttt{GRADUADO}, \texttt{EMPRESA}, \texttt{ADMIN}), \textit{rate-limiting} en Redis (\texttt{100 req/min} autenticado y \texttt{10 req/min} en \textit{login}) y códigos \texttt{502/503/504}. & \texttt{ADR-006}\newline (en cierre, \#27/\#29) \\
+Seguridad de borde y control de tasa definidos solo a nivel conceptual (\texttt{RNF-04}). & Revisión \texttt{FORM-TL-02}: exigencia de autenticación sin estado verificable en pasarela, protección frente a fuerza bruta en \textit{login} y respuestas uniformes ante caídas. & Se especifica Kong API Gateway declarativo (\path{gateway/kong.yml}) con validación JWT \texttt{RS256} vía JWKS, control RBAC (\texttt{GRADUADO}, \texttt{EMPRESA}, \texttt{ADMIN}), \textit{rate-limiting} en Redis (\texttt{100 req/min} autenticado y \texttt{10 req/min} en \textit{login}) y códigos \texttt{502/503/504}. & \texttt{ADR-006}\newline (\texttt{4e323dd}, \#27;\newline \path{kong.yml} \#29) \\
 \addlinespace
 Seis desbordes de margen (\texttt{Overfull \textbackslash hbox}) en \path{docs/main.tex} y exposición breve de costos distribuidos en E1. & Revisión editorial de E1 para cumplir calidad tipográfica y profundizar en las contrapartidas operativas de adoptar microservicios. & Se ajusta el preámbulo y los anchos de columnas de \texttt{tab:riesgos} y \texttt{tab:aportes} alcanzando \texttt{0} \texttt{Overfull \textbackslash hbox}, y se incorpora la subsección explícita de costos de distribución en la Sección~7. & \path{docs/main.tex}\newline (Issue~\#38) \\
 \bottomrule
@@ -393,6 +393,275 @@ La arquitectura C4 consolidada en las Figuras~\ref{fig:c4-nivel1} y~\ref{fig:c4-
     \label{fig:bosquejo-evolucion}
 \end{figure}
 
+\section{Arquitectura de microservicios (Entrega 2)}
+
+A partir de la revisión de diseño del taller \texttt{FORM-TL-02} y de la arquitectura base definida en la Entrega~1, el equipo refinó el sistema en \textbf{siete microservicios de negocio} con aislamiento estricto de datos (\texttt{ADR-003}), pasarela perimetral declarativa en Kong (\texttt{ADR-006}) y separación explícita entre el plano REST externo, las invocaciones síncronas internas por gRPC y la mensajería asíncrona sobre RabbitMQ (\texttt{ADR-004}). Esta evolución prepara directamente la implementación y las pruebas de integración de la Semana~7 sin modificar el alcance de los diez requisitos funcionales ni los umbrales ISO/IEC~25010 de la Entrega~1.
+
+\subsection{Diagrama de componentes (C4 Nivel 3)}
+
+El diagrama C4 de Nivel~3 detalla la estructura interna de cada microservicio y sus fronteras de comunicación actualizadas tras \texttt{FORM-TL-02} (archivo editable en \path{docs/diagramas/c4-nivel3-componentes.drawio}). En el plano de entrada, tanto la aplicación web SPA como la aplicación móvil convergen en \texttt{Kong API Gateway}, que valida tokens JWT \texttt{RS256}, aplica control de tasa sobre \texttt{redis-gateway} y enruta las solicitudes HTTP/JSON hacia los controladores FastAPI de los cinco servicios públicos (\texttt{servicio-identidad}, \texttt{servicio-perfiles}, \texttt{servicio-ofertas}, \texttt{servicio-postulaciones} y \texttt{servicio-reportes}).
+
+Internamente, los servicios transaccionales separan sus componentes en cuatro capas bien delimitadas: (1)~\textit{adaptadores de entrada} (controlador FastAPI validado con Pydantic y, en \texttt{Perfiles} y \texttt{Ofertas}, servidor gRPC para llamadas internas); (2)~\textit{capa de lógica de dominio} (reglas de elegibilidad, validación administrativa, idempotencia de postulaciones y control de propiedad por rol); (3)~\textit{repositorios de persistencia} exclusivos sobre su instancia \texttt{PostgreSQL} dedicada junto a la tabla local \texttt{outbox\_eventos}; y (4)~\textit{adaptadores de mensajería} (publicador asíncrono de \textit{outbox} y consumidores AMQP idempotentes contra \texttt{RabbitMQ 3.13}). Por su parte, \texttt{servicio-ingesta} y \texttt{servicio-notificaciones} operan sin fachada HTTP pública, ejecutando respectivamente la extracción programada de portales externos y el despacho diferido por SMTP.
+
+% Pendiente (#39 / #28): insertar figura exportada figs/c4-nivel3-componentes.png una vez cerrada la exportación final del diagrama C4 Nivel 3 en #28.
+
+\subsection{Justificación de la descomposición en siete microservicios}
+
+En la Entrega~1 (\texttt{ADR-001}) la plataforma se modeló inicialmente con cinco servicios (\texttt{Perfiles}, \texttt{Ofertas y Validación}, \texttt{Postulaciones}, \texttt{Ingesta Externa} y \texttt{Notificaciones}). Al bajar al nivel de componentes internos en \texttt{FORM-TL-02} y evaluar cada servicio bajo el principio de responsabilidad única (\textit{un servicio, un solo motivo de negocio para cambiar}) y las prácticas de gestión descentralizada de datos en microservicios \cite{aksakalli2021,laigner2021}, surgieron tres acoplamientos concretos que motivaron la descomposición definitiva en siete microservicios (\texttt{ADR-003}):
+
+\begin{enumerate}
+    \item \textbf{Separación de \texttt{servicio-identidad} respecto de \texttt{servicio-perfiles}:} en el diseño inicial, \texttt{Perfiles} concentraba tanto el expediente académico del graduado, su hoja de vida PDF y la consulta de elegibilidad (\texttt{RF-01}, \texttt{RF-02}, \texttt{RF-04}) como el manejo de contraseñas, tokens JWT y segundo factor 2FA (\texttt{RNF-04}). Sin embargo, las empresas colaboradoras (\texttt{RF-07}) y los administradores UTEQ (\texttt{RF-09}) también deben autenticarse aunque no posean perfil de graduado. Extraer \texttt{servicio-identidad} desacopla el dominio de seguridad transversal y evita que una rotación de claves RSA o un ajuste de reglas 2FA obligue a redesplegar el servicio que valida la elegibilidad en cada postulación.
+    \item \textbf{Extracción de \texttt{servicio-reportes} como propietario de auditoría y métricas (CQRS):} en el C4 Nivel~2 de E1, \texttt{BD Ofertas} acumulaba vacantes y registros de auditoría. No obstante, \texttt{RF-09} y \texttt{RNF-06} requieren auditar acciones distribuidas entre múltiples dominios —aprobación o rechazo de vacantes, cambios de estado en postulaciones y bajas de cuentas— y calcular indicadores agregados de empleabilidad por carrera. Mantener esas tablas en \texttt{BD Ofertas} forzaría a otros servicios a escribir en una base ajena, rompiendo el aislamiento de datos; al crear \texttt{servicio-reportes}, las consultas analíticas y la bitácora \textit{append-only} se alimentan de forma asíncrona desde \texttt{RabbitMQ} sin sobrecargar las bases transaccionales.
+    \item \textbf{Persistencia autónoma para \texttt{servicio-ingesta} y \texttt{servicio-notificaciones}:} durante el diseño detallado se comprobó que ningún servicio asíncrono puede garantizar idempotencia real sin almacenamiento propio. \texttt{servicio-ingesta} necesita registrar portales configurados, corridas programadas y \textit{hashes} \texttt{SHA-256} de URLs para no reimportar vacantes duplicadas (\texttt{RF-10}); de igual forma, \texttt{servicio-notificaciones} requiere mantener una proyección local de correo y carrera junto con el registro de \texttt{event\_id} ya despachados para evitar correos repetidos ante reintentos del bróker (\texttt{RNF-02}).
+\end{enumerate}
+
+Asimismo, se descartó tanto conservar los cinco servicios originales (que perpetuaba motivos de cambio mezclados en \texttt{Perfiles} y \texttt{Ofertas}) como fragmentar en exceso el sistema por entidad (p.~ej., separar favoritos o empresas en servicios independientes), ya que introduciría latencia adicional y sobrecarga operativa injustificada para un equipo de cuatro desarrolladores \cite{waseem2021}.
+
+\subsection{Principio de una base de datos por servicio (\textit{database per service})}
+
+La arquitectura aplica sin excepciones la regla de \textbf{una base de datos \texttt{PostgreSQL} exclusiva por microservicio} (\texttt{ADR-003}): ningún servicio puede abrir conexiones, ejecutar consultas \texttt{JOIN} ni compartir credenciales hacia la base de datos de otro dominio. Esta separación se refuerza además en la capa de infraestructura mediante siete redes Docker privadas (\texttt{internal: true} en \texttt{ADR-005}), de modo que cada contenedor de base de datos es físicamente inalcanzable desde otros microservicios.
+
+Para resolver las necesidades legítimas de datos entre dominios sin cruzar fronteras de base de datos, el sistema combina tres mecanismos controlados: (a)~invocaciones síncronas \texttt{gRPC} cuando se requiere consistencia inmediata antes de confirmar una operación crítica (\texttt{Postulaciones} consulta \texttt{PerfilService.VerificarElegibilidad} y \texttt{OfertaService.VerificarVacante}); (b)~distribución de claves públicas de verificación JWT mediante \path{/.well-known/jwks.json}; y (c)~proyecciones locales asíncronas alimentadas por eventos durables en \texttt{RabbitMQ} (para autorizar descarga de CV a empresas, despachar alertas sin consultar \texttt{bd\_perfiles} y construir los reportes CQRS de empleabilidad y auditoría). La Tabla~\ref{tab:descomposicion-microservicios} sintetiza la propiedad de datos y los mecanismos de interacción de los siete microservicios.
+
+\begin{table}[htbp]
+\centering
+\caption{Descomposición en siete microservicios, propiedad de datos (\textit{database per service}) y consultas entre dominios (\texttt{ADR-003}).}
+\label{tab:descomposicion-microservicios}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.35cm} >{\raggedright\arraybackslash}p{3.15cm} >{\raggedright\arraybackslash}p{3.95cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Microservicio} & \textbf{Área de negocio y RF/RNF} & \textbf{Base de datos exclusiva y datos propios} & \textbf{Consulta de datos ajenos sin cruzar BD} \\
+\midrule
+\path{servicio-identidad} & Autenticación, JWT \texttt{RS256}, 2FA TOTP y roles RBAC (\texttt{RF-01}, \texttt{RF-07}, \texttt{RF-09}, \texttt{RNF-04}). & \path{bd_identidad}: cuentas, \textit{hashes} Argon2/bcrypt, roles, \textit{refresh tokens} revocables y secretos TOTP. & Publica clave pública en \path{/.well-known/jwks.json} y emite \path{usuario.registrado} / \path{usuario.desactivado}. \\
+\addlinespace
+\path{servicio-perfiles} & Expediente del graduado, CV PDF ($\le 5\text{ MB}$), favoritos y elegibilidad (\texttt{RF-01}, \texttt{RF-02}, \texttt{RF-04}, \texttt{RF-08}). & \path{bd_perfiles}: datos académicos, caché del padrón SGA, favoritos y relación autorizada empresa--postulante. & Expone \texttt{VerificarElegibilidad} por gRPC y consume \path{postulacion.registrada} para autorizar acceso al CV. \\
+\addlinespace
+\path{servicio-ofertas} & Ciclo de vida de vacantes de empresas, validación UTEQ y catálogo (\texttt{RF-03}, \texttt{RF-07}, \texttt{RF-09}, \texttt{RF-10}). & \path{bd_ofertas}: empresas, ofertas internas/externas, estados y dictámenes de revisión administrativa. & Expone \texttt{VerificarVacante} por gRPC, consume \path{oferta.externa.*} y publica \path{oferta.aprobada} / \path{oferta.cerrada}. \\
+\addlinespace
+\path{servicio-postulaciones} & Registro único de postulaciones e historial de selección (\texttt{RF-05}, \texttt{RF-06}, \texttt{RF-08}, \texttt{RNF-05}). & \path{bd_postulaciones}: postulaciones con \texttt{UNIQUE(graduado\_id, oferta\_id)}, claves de idempotencia e historial UTC. & Invoca por gRPC a \texttt{Perfiles} y \texttt{Ofertas} al postular; consume \path{oferta.cerrada} (saga coreografiada). \\
+\addlinespace
+\path{servicio-ingesta} & Extracción periódica (\textit{scraping}) y control de vigencia externa (\texttt{RF-10}, \texttt{RNF-03}). & \path{bd_ingesta}: portales configurados, corridas programadas y \textit{hashes} \texttt{SHA-256} de URLs originales. & No consulta bases internas; publica \path{oferta.externa.importada} y \path{oferta.externa.vencida} en RabbitMQ. \\
+\addlinespace
+\path{servicio-notificaciones} & Envío asíncrono de alertas laborales, avisos de estado y correos (\texttt{RF-06}, \texttt{RF-10}, \texttt{RNF-02}). & \path{bd_notificaciones}: réplica local de correo/carrera, bitácora SMTP y registro de \texttt{event\_id} procesados. & Actualiza su proyección local consumiendo \path{usuario.registrado} y \path{perfil.actualizado} desde RabbitMQ. \\
+\addlinespace
+\path{servicio-reportes} & Auditoría inmutable de acciones críticas e indicadores por carrera (\texttt{RF-09}, \texttt{RNF-06}). & \path{bd_reportes}: bitácora \textit{append-only} (UTC, actor, \texttt{correlation\_id}) y agregados de empleabilidad. & Construye vistas de lectura CQRS consumiendo \path{auditoria.*}, \path{oferta.*} y \path{postulacion.*}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{API Gateway (Kong declarativo)}
+
+Conforme a \texttt{ADR-006}, el sistema expone un único punto de entrada público basado en \textbf{Kong Gateway OSS 3.x en modo declarativo (\textit{DB-less})}, cuya configuración completa se versiona en \path{gateway/kong.yml}. Esta decisión elimina la necesidad de administrar una base de datos exclusiva para la pasarela, mantiene auditable en Git cada ruta, límite de tasa y política de tiempo límite, y evita reimplementar artesanalmente funciones críticas de seguridad perimetral y enrutamiento HTTP. En desarrollo local (\texttt{docker compose up}), el Gateway atiende en \path{http://localhost:8000}, mientras que en despliegue productivo termina el cifrado \texttt{TLS 1.3} exigido por \texttt{RNF-04}.
+
+\subsection{Tabla de rutas del API Gateway}
+
+Kong enruta de forma directa las \textbf{18 rutas públicas} (\textbf{24 operaciones HTTP}) definidas en el contrato \path{api/openapi.yaml} hacia los controladores FastAPI de los cinco microservicios con interfaz externa. La Tabla~\ref{tab:rutas-gateway} detalla cada ruta externa, su servicio de destino, los métodos HTTP admitidos y la política de autenticación y roles aplicada. Los microservicios \texttt{servicio-ingesta} y \texttt{servicio-notificaciones} no poseen rutas en el Gateway porque operan únicamente de manera interna y asíncrona a través de \texttt{RabbitMQ}; de igual modo, los \textit{endpoints} \path{/health} de cada contenedor son estrictamente internos para los \textit{healthchecks} de Docker y no se publican hacia el exterior.
+
+\begin{table}[htbp]
+\centering
+\caption{Tabla completa de rutas externas configuradas en Kong API Gateway (18 rutas y 24 operaciones de \texttt{api/openapi.yaml}).}
+\label{tab:rutas-gateway}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.45cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Ruta externa} & \textbf{Servicio de destino} & \textbf{Métodos HTTP} & \textbf{Autenticación / roles (\texttt{x-roles})} \\
+\midrule
+\path{/api/v1/auth/registro} & \path{servicio-identidad} & \texttt{POST} & Público (\texttt{security: []}); registra \texttt{GRADUADO} o \texttt{EMPRESA}. \\
+\path{/api/v1/auth/login} & \path{servicio-identidad} & \texttt{POST} & Público (\texttt{security: []}); límite estricto \texttt{10 req/min} por IP. \\
+\path{/api/v1/auth/refresh} & \path{servicio-identidad} & \texttt{POST} & Público (\texttt{security: []}); rota \textit{refresh token} y revoca anterior. \\
+\path{/.well-known/jwks.json} & \path{servicio-identidad} & \texttt{GET} & Público (\texttt{security: []}); claves públicas RSA \texttt{RS256}. \\
+\midrule
+\path{/api/v1/perfiles/me} & \path{servicio-perfiles} & \texttt{GET}, \texttt{PUT} & JWT \texttt{RS256}; rol \texttt{GRADUADO}. \\
+\path{/api/v1/perfiles/me/cv} & \path{servicio-perfiles} & \texttt{PUT} & JWT \texttt{RS256}; rol \texttt{GRADUADO} (\texttt{application/pdf}, $\le 5\text{ MB}$). \\
+\path{/api/v1/perfiles/me/favoritos} & \path{servicio-perfiles} & \texttt{GET} & JWT \texttt{RS256}; rol \texttt{GRADUADO} (paginado). \\
+\path{/api/v1/perfiles/me/favoritos/{ofertaId}} & \path{servicio-perfiles} & \texttt{PUT}, \texttt{DELETE} & JWT \texttt{RS256}; rol \texttt{GRADUADO} (\texttt{PUT} idempotente). \\
+\path{/api/v1/perfiles/{graduadoId}} & \path{servicio-perfiles} & \texttt{GET} & JWT \texttt{RS256}; \texttt{EMPRESA} (solo sus postulantes) o \texttt{ADMIN}. \\
+\path{/api/v1/perfiles/{graduadoId}/cv} & \path{servicio-perfiles} & \texttt{GET} & JWT \texttt{RS256}; \texttt{GRADUADO} (propio), \texttt{EMPRESA} (postulantes) o \texttt{ADMIN}. \\
+\midrule
+\path{/api/v1/ofertas} & \path{servicio-ofertas} & \texttt{GET}, \texttt{POST} & JWT \texttt{RS256}; \texttt{GET}: los tres roles; \texttt{POST}: solo \texttt{EMPRESA}. \\
+\path{/api/v1/ofertas/{ofertaId}} & \path{servicio-ofertas} & \texttt{GET}, \texttt{PUT}, \texttt{DELETE} & JWT \texttt{RS256}; \texttt{GET}: tres roles; \texttt{PUT}: \texttt{EMPRESA}; \texttt{DELETE}: \texttt{EMPRESA}/\texttt{ADMIN}. \\
+\path{/api/v1/ofertas/{ofertaId}/revisiones} & \path{servicio-ofertas} & \texttt{POST} & JWT \texttt{RS256}; solo \texttt{ADMIN} (aprobar/rechazar vacante). \\
+\midrule
+\path{/api/v1/postulaciones} & \path{servicio-postulaciones} & \texttt{GET}, \texttt{POST} & JWT \texttt{RS256}; \texttt{GET}: tres roles; \texttt{POST}: \texttt{GRADUADO} con \texttt{Idempotency-Key}. \\
+\path{/api/v1/postulaciones/{postulacionId}} & \path{servicio-postulaciones} & \texttt{GET} & JWT \texttt{RS256}; \texttt{GRADUADO}, \texttt{EMPRESA} o \texttt{ADMIN}. \\
+\path{/api/v1/postulaciones/{postulacionId}/estado} & \path{servicio-postulaciones} & \texttt{PUT} & JWT \texttt{RS256}; solo \texttt{EMPRESA} dueña de la oferta. \\
+\midrule
+\path{/api/v1/reportes/empleabilidad} & \path{servicio-reportes} & \texttt{GET} & JWT \texttt{RS256}; solo \texttt{ADMIN} (filtros \texttt{carrera}, \texttt{desde}, \texttt{hasta}). \\
+\path{/api/v1/reportes/auditoria} & \path{servicio-reportes} & \texttt{GET} & JWT \texttt{RS256}; solo \texttt{ADMIN} (bitácora paginada). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Autenticación JWT (\texttt{RS256}) y autorización en profundidad}
+
+Con el fin de evitar que la validación de sesiones introduzca un salto síncrono adicional en cada petición y convierta a \texttt{servicio-identidad} en un punto único de fallo, la plataforma utiliza \textbf{tokens JWT firmados asimétricamente con RSA-2048 (\texttt{RS256})} (\texttt{ADR-006}). El flujo de autenticación y verificación perimetral opera en tres etapas:
+
+\begin{enumerate}
+    \item \textbf{Emisión exclusiva en \texttt{servicio-identidad}:} únicamente este microservicio posee la clave privada RSA (montada externamente fuera de la imagen Docker). Tras verificar credenciales con Argon2id/bcrypt —y código TOTP cuando corresponda— en \path{POST /api/v1/auth/login}, emite un \textit{access token} de vida corta (\texttt{15 min}, \texttt{expiresIn: 900}) con los \textit{claims} \texttt{sub}, \texttt{iss}, \texttt{aud}, \texttt{role} (\texttt{GRADUADO}, \texttt{EMPRESA} o \texttt{ADMIN}), \texttt{exp} y \texttt{jti}, junto con un \textit{refresh token} rotativo de \texttt{7 días} almacenado como \textit{hash} en \path{bd_identidad}.
+    \item \textbf{Verificación local sin estado en Kong:} para toda ruta protegida, el cliente adjunta \texttt{Authorization: Bearer <jwt>}. Kong verifica la firma \texttt{RS256}, el emisor y la expiración usando exclusivamente la clave pública RSA sincronizada desde \texttt{servicio-identidad} (publicada también en \path{/.well-known/jwks.json}), rechazando de inmediato con \texttt{HTTP 401} cualquier solicitud sin token, manipulada o vencida. Esta comprobación local añade apenas \texttt{1--2 ms} de sobrecarga —compatible con el presupuesto $p95 \le 300\text{ ms}$ de \texttt{RNF-01}— y permite que las sesiones activas continúen operando incluso si \texttt{servicio-identidad} se reinicia temporalmente.
+    \item \textbf{Defensa en profundidad dentro de cada microservicio:} siguiendo recomendaciones recientes contra amenazas de autorización entre microservicios \cite{haindl2024security}, Kong además garantiza la propagación de \texttt{X-Correlation-ID} (\texttt{RNF-06}), pero cada servicio revalida localmente el \textit{claim} \texttt{role} y las reglas de propiedad del recurso (por ejemplo, impidiendo con \texttt{HTTP 403} que una empresa modifique vacantes o descargue hojas de vida de postulantes ajenos en \texttt{RF-07} y \texttt{RF-08}).
+\end{enumerate}
+
+\subsection{Límites de solicitudes (\textit{rate limiting}) y manejo de servicios caídos}
+
+Para proteger los microservicios internos frente a picos abusivos e intentos de fuerza bruta sobre credenciales, Kong incorpora el \textit{plugin} declarativo de limitación de tasa respaldado por una instancia exclusiva \texttt{redis-gateway} (que ningún microservicio de negocio comparte):
+
+\begin{itemize}
+    \item \textbf{Límites diferenciados:} se establece un techo de \textbf{\texttt{100 solicitudes/min}} por consumidor autenticado en las rutas de negocio y un límite estricto de \textbf{\texttt{10 solicitudes/min} por dirección IP} en \path{POST /api/v1/auth/login}. Al exceder cualquiera de ambos umbrales, Kong responde \texttt{HTTP 429 Too Many Requests} con código \texttt{LIMITE\_EXCEDIDO} y las cabeceras \texttt{Retry-After} y \texttt{X-Correlation-ID}.
+    \item \textbf{Degradación tolerante del contador:} el \textit{plugin} se configura con \texttt{fault\_tolerant: true}; si \texttt{redis-gateway} queda temporalmente inaccesible, Kong registra la alerta operativa y permite el tránsito de solicitudes en lugar de provocar una interrupción global de la bolsa (\texttt{RNF-02}).
+    \item \textbf{Manejo de servicios caídos y tiempos límite:} cada servicio declarado en \path{gateway/kong.yml} define tiempos límite estrictos de conexión (\texttt{connect\_timeout: 2000 ms}), lectura (\texttt{read\_timeout: 3000 ms}) y escritura (\texttt{write\_timeout: 3000 ms}), junto con \texttt{retries: 0} en operaciones de escritura (\texttt{POST}, \texttt{PUT}, \texttt{DELETE}) para no introducir duplicados en red (\texttt{RNF-05}). Cuando un microservicio aguas abajo está caído, reiniciándose o excede el tiempo límite, Kong devuelve respuestas controladas \texttt{502 Bad Gateway}, \texttt{503 Service Unavailable} (con \texttt{Retry-After}) o \texttt{504 Gateway Timeout} con \texttt{X-Correlation-ID}, ocultando direcciones IP privadas y trazas internas al cliente final.
+\end{itemize}
+
+\section{Contrato del API REST (OpenAPI 3)}
+
+El contrato público completo de la plataforma se especifica en \path{api/openapi.yaml} bajo el estándar \textbf{OpenAPI 3.0.3} (versión \texttt{1.0.0}), cubriendo las 18 rutas y 24 operaciones agrupadas en cinco etiquetas de dominio (\texttt{Identidad}, \texttt{Perfiles}, \texttt{Ofertas}, \texttt{Postulaciones} y \texttt{Reportes}). El diseño del contrato sigue principios de diseño explícito y validable que facilitan las pruebas de robustez de caja negra frente a entradas mal formadas y estados límite \cite{laranjeiro2021rest}.
+
+\subsection{Reglas de diseño del contrato}
+
+Para garantizar uniformidad entre los cinco microservicios expuestos y evitar inconsistencias entre clientes web y móvil, el equipo adoptó seis convenciones obligatorias en \path{api/openapi.yaml}:
+
+\begin{enumerate}
+    \item \textbf{Nombres de recursos y semántica HTTP:} todos los recursos utilizan sustantivos en plural en minúsculas (\path{/perfiles}, \path{/ofertas}, \path{/postulaciones}, \path{/reportes}), reservando el alias \path{/perfiles/me} para el expediente del graduado autenticado y subrecursos claros para colecciones o acciones de dominio (\path{/ofertas/{ofertaId}/revisiones}, \path{/postulaciones/{postulacionId}/estado}). Los identificadores son \texttt{UUID} v4, las fechas se expresan en UTC bajo ISO~8601 y el cierre de vacantes utiliza borrado lógico idempotente (\texttt{DELETE /api/v1/ofertas/\{ofertaId\}} $\to$ \texttt{HTTP 204}).
+    \item \textbf{Versionado del API:} se adopta versionado explícito en la ruta mediante el prefijo \path{/api/v1} en todos los recursos de negocio, de modo que cambios incompatibles futuros puedan coexistir en \path{/api/v2} sin romper clientes existentes. La única excepción sin prefijo es \path{/.well-known/jwks.json}, que respeta la ubicación estándar RFC para descubrimiento de claves públicas.
+    \item \textbf{Paginación consistente:} todas las colecciones paginadas (\path{/perfiles/me/favoritos}, \path{/ofertas}, \path{/postulaciones} y \path{/reportes/auditoria}) aceptan los parámetros de consulta \texttt{page} (entero $\ge 1$, por defecto \texttt{1}) y \texttt{size} (entero entre \texttt{1} y \texttt{100}, por defecto \texttt{20}) y devuelven un objeto compuesto por \texttt{contenido} (lista de elementos) y \texttt{pagina} (\texttt{page}, \texttt{size}, \texttt{totalElementos}, \texttt{totalPaginas}).
+    \item \textbf{Formato único de errores (\texttt{ErrorResponse}):} todo fallo —tanto de negocio como de validación de entrada o de pasarela— retorna el mismo esquema estricto (\texttt{additionalProperties: false}) con siete campos obligatorios: \texttt{timestamp} (UTC), \texttt{status} (400--599), \texttt{codigo} (patrón \texttt{\^{}[A-Z\_]+\$}), \texttt{mensaje}, \texttt{path}, \texttt{correlationId} (UUID) y \texttt{detalles} (arreglo de objetos \texttt{\{campo, mensaje\}}). En particular, los errores de validación de esquema responden \textbf{\texttt{HTTP 400}} (\texttt{SOLICITUD\_INVALIDA}) en lugar del \texttt{422} por defecto de FastAPI. Las respuestas reutilizables en \texttt{components/responses} cubren los nueve casos estándar: \texttt{400}, \texttt{401}, \texttt{403}, \texttt{404}, \texttt{409}, \texttt{413} (CV mayor a $5\text{ MB}$), \texttt{429}, \texttt{503} y \texttt{default} (errores \texttt{500}, \texttt{502} y \texttt{504}).
+    \item \textbf{Esquema de seguridad y roles:} se declara globalmente \texttt{BearerAuth} (\texttt{type: http}, \texttt{scheme: bearer}, \texttt{bearerFormat: JWT} con firma \texttt{RS256}), sobreescribiendo \texttt{security: []} únicamente en las cuatro operaciones públicas de \texttt{Identidad}; cada operación protegida declara explícitamente sus roles autorizados en la extensión \texttt{x-roles}.
+    \item \textbf{Trazabilidad e idempotencia:} la cabecera \texttt{X-Correlation-ID} (opcional en entrada; generada por Kong si falta) se devuelve en el 100\,\% de respuestas exitosas y de error para correlacionar trazas entre contenedores \cite{monteiro2023observability}; las creaciones \texttt{201 Created} incluyen la cabecera \texttt{Location}; y \path{POST /api/v1/postulaciones} exige la cabecera \texttt{Idempotency-Key} (UUID generado por el cliente) para garantizar \texttt{RNF-05}.
+\end{enumerate}
+
+A modo de referencia, toda respuesta de error de validación respeta la estructura única de \texttt{ErrorResponse} definida en \path{api/openapi.yaml}:
+
+\begingroup\footnotesize
+\begin{verbatim}
+{
+  "timestamp": "2026-12-02T16:30:00Z",
+  "status": 400,
+  "codigo": "SOLICITUD_INVALIDA",
+  "mensaje": "La solicitud contiene campos inválidos.",
+  "path": "/api/v1/ofertas",
+  "correlationId": "1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b11",
+  "detalles": [
+    { "campo": "titulo", "mensaje": "El campo es obligatorio." }
+  ]
+}
+\end{verbatim}
+\endgroup
+
+\subsection{Endpoints representativos del contrato}
+
+Para ilustrar los tres patrones principales de interacción del contrato —autenticación pública con límite de tasa, consulta paginada con filtrado por rol y escritura transaccional idempotente respaldada por gRPC—, la Tabla~\ref{tab:endpoints-representativos} resume tres \textit{endpoints} representativos de \path{api/openapi.yaml}, seguidos de sus cuerpos reales de solicitud y respuesta.
+
+\begin{table}[htbp]
+\centering
+\caption{Resumen de tres \textit{endpoints} representativos del contrato OpenAPI 3 (\texttt{api/openapi.yaml}).}
+\label{tab:endpoints-representativos}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{3.45cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Verbo y recurso} & \textbf{Seguridad / roles} & \textbf{Parámetros / cabeceras clave} & \textbf{Códigos de éxito y error} \\
+\midrule
+\texttt{POST}\newline \path{/api/v1/auth/login} & Pública (\texttt{security: []}); límite \texttt{10 req/min} por IP. & Cabecera opcional \texttt{X-Correlation-ID}; cuerpo \texttt{LoginRequest} (\texttt{correo}, \texttt{contrasena}, \texttt{codigoTotp} opcional). & \textbf{Éxito:} \texttt{200} (\texttt{TokenResponse}).\newline \textbf{Error:} \texttt{400}, \texttt{401}, \texttt{429}, \texttt{503}, \texttt{default}. \\
+\addlinespace
+\texttt{GET}\newline \path{/api/v1/ofertas} & \texttt{BearerAuth} (\texttt{JWT RS256}); roles \texttt{GRADUADO}, \texttt{EMPRESA}, \texttt{ADMIN}. & Consulta: \texttt{page}, \texttt{size}, \texttt{texto}, \texttt{carrera}, \texttt{ubicacion}, \texttt{modalidad}, \texttt{origen}, \texttt{estado}; cabecera \texttt{X-Correlation-ID}. & \textbf{Éxito:} \texttt{200} (\texttt{PaginaOfertas}).\newline \textbf{Error:} \texttt{400}, \texttt{401}, \texttt{403}, \texttt{429}, \texttt{503}, \texttt{default}. \\
+\addlinespace
+\texttt{POST}\newline \path{/api/v1/postulaciones} & \texttt{BearerAuth} (\texttt{JWT RS256}); solo rol \texttt{GRADUADO}. & Cabecera obligatoria \texttt{Idempotency-Key} (UUID) y opcional \texttt{X-Correlation-ID}; cuerpo \texttt{PostulacionRequest} (\texttt{ofertaId}). & \textbf{Éxito:} \texttt{201} (creada + \texttt{Location}), \texttt{200} (reintento idempotente).\newline \textbf{Error:} \texttt{400}, \texttt{401}, \texttt{403}, \texttt{404}, \texttt{409}, \texttt{429}, \texttt{503}, \texttt{default}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{1. \texttt{POST /api/v1/auth/login} (\texttt{iniciarSesion}, \texttt{servicio-identidad}).}
+Autentica las credenciales del usuario y devuelve el par de tokens (\texttt{accessToken} de \texttt{900 s} y \texttt{refreshToken} rotativo). Acepta opcionalmente \texttt{codigoTotp} de 6 dígitos cuando la cuenta tiene segundo factor activado y responde \texttt{401} ante credenciales inválidas o \texttt{429} con \texttt{Retry-After} al superar \texttt{10 req/min}:
+
+\begingroup\footnotesize
+\begin{verbatim}
+// Solicitud (LoginRequest)
+{
+  "correo": "graduado.demo@uteq.edu.ec",
+  "contrasena": "Clave-Ejemplo-2026"
+}
+
+// Respuesta 200 OK (TokenResponse) + cabecera X-Correlation-ID
+{
+  "accessToken": "<jwt-de-acceso>",
+  "refreshToken": "<token-de-renovacion>",
+  "tokenType": "Bearer",
+  "expiresIn": 900
+}
+\end{verbatim}
+\endgroup
+
+\paragraph{2. \texttt{GET /api/v1/ofertas} (\texttt{listarOfertas}, \texttt{servicio-ofertas}).}
+Atiende la búsqueda filtrada y paginada del catálogo (\texttt{RF-03}). La visibilidad depende del rol autenticado: \texttt{GRADUADO} observa únicamente ofertas en estado \texttt{APROBADA} con \texttt{fechaCierre} vigente (el parámetro \texttt{estado} no amplía dicha visibilidad), \texttt{EMPRESA} visualiza además sus ofertas propias en cualquier estado y \texttt{ADMIN} accede al conjunto completo. Por ejemplo, \path{GET /api/v1/ofertas?carrera=Ingenieria+en+Software&modalidad=HIBRIDO&page=1&size=20} retorna:
+
+\begingroup\footnotesize
+\begin{verbatim}
+// Respuesta 200 OK (PaginaOfertas) + cabecera X-Correlation-ID
+{
+  "contenido": [
+    {
+      "id": "3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05",
+      "empresaId": "b0d4e6f8-2a3c-4e5f-9a7b-1c2d3e4f5a06",
+      "titulo": "Desarrollador Backend Junior",
+      "descripcion": "Desarrollo de APIs REST en Python.",
+      "carrera": "Ingeniería en Software",
+      "requisitos": ["Python", "SQL"],
+      "ubicacion": "Quevedo",
+      "modalidad": "HIBRIDO",
+      "origen": "INTERNA",
+      "estado": "APROBADA",
+      "fechaCierre": "2027-01-15",
+      "fuente": null,
+      "enlaceOriginal": null,
+      "creadaEn": "2026-12-02T15:20:00Z",
+      "actualizadaEn": "2026-12-02T16:00:00Z"
+    }
+  ],
+  "pagina": {
+    "page": 1, "size": 20, "totalElementos": 1, "totalPaginas": 1
+  }
+}
+\end{verbatim}
+\endgroup
+
+\paragraph{3. \texttt{POST /api/v1/postulaciones} (\texttt{crearPostulacion}, \texttt{servicio-postulaciones}).}
+Materializa el flujo transaccional crítico de \texttt{RF-05} y \texttt{RNF-05}. Antes de insertar en \path{bd_postulaciones}, verifica por \texttt{gRPC} la elegibilidad del graduado (\texttt{PerfilService.VerificarElegibilidad}) y la vigencia de la vacante (\texttt{OfertaService.VerificarVacante}). Reenviar la misma \texttt{Idempotency-Key} con idéntico cuerpo retorna la postulación original con \texttt{200 OK}; reutilizar la clave con otro cuerpo, repetir una postulación a la misma vacante o postular a una oferta no disponible retorna \texttt{409 Conflicto}; un graduado no elegible recibe \texttt{403} y una oferta inexistente recibe \texttt{404}:
+
+\begingroup\footnotesize
+\begin{verbatim}
+// Solicitud (PostulacionRequest)
+// Cabecera obligatoria: Idempotency-Key: 6b5a4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c12
+{
+  "ofertaId": "3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05"
+}
+
+// Respuesta 201 Created (Postulacion) + Location + X-Correlation-ID
+{
+  "id": "c4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e07",
+  "graduadoId": "7c1f0a52-6f0b-4f0e-9b57-2a4f5d1c8e01",
+  "ofertaId": "3f2a9c10-1b7e-4c55-8f0d-6a1e2b3c4d05",
+  "estado": "ENVIADA",
+  "historial": [
+    { "estado": "ENVIADA", "cambiadoEn": "2026-12-02T16:30:00Z" }
+  ],
+  "creadaEn": "2026-12-02T16:30:00Z"
+}
+\end{verbatim}
+\endgroup
+
+\subsection{Validación automatizada del contrato OpenAPI 3}
+
+La validez sintáctica y semántica de \path{api/openapi.yaml} fue auditada de forma reproducible el 3 de diciembre de 2026 a las \texttt{19:56:07} en el equipo \texttt{HP} (usuario \texttt{hp\textbackslash heiner}) mediante dos verificaciones complementarias (Figura~\ref{fig:validacion-openapi}): (1)~\texttt{openapi\_spec\_validator} confirmó el cumplimiento íntegro de OpenAPI~3.0.3 con salida \texttt{api/openapi.yaml: OK} y cero errores; y (2)~la suite de auditoría QA \path{tests/test_auditoria_openapi_qa.py} aprobó \texttt{5/5} pruebas en \texttt{0,474 s}, verificando la coherencia estricta de \texttt{ErrorResponse} y sus nueve respuestas estándar, la presencia obligatoria de \texttt{X-Correlation-ID}, \texttt{Location} e \texttt{Idempotency-Key}, la trazabilidad con \texttt{RF-01}--\texttt{RF-10}, la alineación con \texttt{ADR-003}, \texttt{ADR-004} y \path{proto/bolsa_uteq.proto}, y el rechazo de cargas inválidas sobre siete esquemas de solicitud.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../evidencias/captura_validacion_openapi.png}
+    \caption{Validación sin errores de \texttt{api/openapi.yaml} mediante \texttt{openapi\_spec\_validator} (\texttt{api/openapi.yaml: OK}) y suite de auditoría QA (\texttt{5/5 OK} en \texttt{0,474 s}), ejecutada el 3 de diciembre de 2026 a las 19:56:07 en el equipo \texttt{HP} (\texttt{hp\textbackslash heiner}).}
+    \label{fig:validacion-openapi}
+\end{figure}
+
 \section{Modelo de comunicación entre servicios}
 
 De acuerdo con la decisión establecida en \texttt{ADR-002}, la plataforma implementa un \textbf{modelo de comunicación híbrido} que separa los protocolos de borde público, las invocaciones síncronas internas y los eventos asíncronos según la criticidad y el perfil de latencia de cada interacción. La literatura sistemática sobre patrones de comunicación en microservicios señala que esta combinación reduce el acoplamiento operativo y evita que procesos lentos degraden el rendimiento de las rutas transaccionales \cite{aksakalli2021,waseem2021}.
@@ -466,7 +735,7 @@ Notificaciones & Cola de alertas personalizadas, avisos de estado y correos 2FA 
 
 \section{Registros de decisiones de arquitectura (ADR)}
 
-Para documentar de manera trazable y verificable las decisiones estructurales del proyecto, el equipo mantiene \textbf{Registros de Decisiones de Arquitectura (ADR)} versionados junto al código fuente en \texttt{docs/adr/}. La literatura en ingeniería de software demuestra que los ADRs ligeros integrados al repositorio facilitan la toma de decisiones en entornos ágiles, conservan el contexto histórico de las alternativas descartadas y mejoran la mantenibilidad del sistema a largo plazo \cite{keeling2022,buchgeher2023}. A continuación se sintetizan fielmente las decisiones aceptadas en la Entrega~1.
+Para documentar de manera trazable y verificable las decisiones estructurales del proyecto, el equipo mantiene \textbf{Registros de Decisiones de Arquitectura (ADR)} versionados junto al código fuente en \path{docs/adr/}. La literatura en ingeniería de software demuestra que los ADRs ligeros integrados al repositorio facilitan la toma de decisiones en entornos ágiles, conservan el contexto histórico de las alternativas descartadas y mejoran la mantenibilidad del sistema a largo plazo \cite{keeling2022,buchgeher2023}. A continuación se sintetizan fielmente las decisiones aceptadas en la Entrega~1 (\texttt{ADR-001} y \texttt{ADR-002}) y las cuatro decisiones incorporadas en la Entrega~2 (\texttt{ADR-003} a \texttt{ADR-006}).
 
 \subsection{ADR-001: Selección del estilo de arquitectura distribuida}
 
@@ -484,6 +753,42 @@ Para documentar de manera trazable y verificable las decisiones estructurales de
     \item \textbf{Contexto:} al dividir el sistema en microservicios, el servicio de postulaciones necesita verificar de forma síncrona e inmediata que el graduado esté habilitado en el padrón y que la vacante se encuentre aprobada antes de confirmar la solicitud; por el contrario, el envío de alertas por correo electrónico y la sincronización periódica de vacantes externas pueden ejecutarse sin bloquear la respuesta al usuario.
     \item \textbf{Opciones evaluadas y decisión:} se descartaron REST/JSON sobre HTTP/1.1 entre todos los servicios internos (mayor sobrecarga de serialización textual y falta de validación estricta de contratos binarios en compilación) y la mensajería asíncrona pura para todos los flujos (complicaría innecesariamente la validación inmediata de elegibilidad en una postulación interactiva). Se decidió establecer \textbf{gRPC sobre HTTP/2 con Protocol Buffers} como mecanismo principal de comunicación síncrona interna, manteniendo \textbf{REST/JSON} únicamente en la fachada externa (\textit{API Gateway} hacia el cliente web) y \textbf{mensajería asíncrona (AMQP)} para notificaciones y sincronización de ofertas externas.
     \item \textbf{Consecuencias:} positivamente, ofrece contratos de interfaz explícitos y versionables en \texttt{proto/}, menor latencia de serialización y transporte frente a JSON textual y generación automática de clientes y servidores. Negativamente, requiere compilar el archivo \texttt{.proto} ante cambios de esquema y emplear clientes gRPC específicos para pruebas de integración.
+\end{itemize}
+
+\subsection{ADR-003: Descomposición en siete microservicios y base de datos por servicio}
+
+\begin{itemize}
+    \item \textbf{Archivo fuente:} \path{docs/adr/ADR-003-descomposicion-microservicios.md} (Estado: Aceptado; Fecha: 02/12/2026; Autor: Luis Jeremy Jaramillo Acosta, Arquitecto; actualiza a \texttt{ADR-001}).
+    \item \textbf{Contexto:} al modelar los componentes internos del diagrama C4 Nivel~3 en \texttt{FORM-TL-02}, se identificaron tres acoplamientos en la partición inicial de cinco servicios: \texttt{Perfiles} mezclaba expediente académico con autenticación y 2FA, \texttt{BD Ofertas} concentraba auditoría transversal de otros dominios y los servicios asíncronos (\texttt{Ingesta} y \texttt{Notificaciones}) carecían de persistencia local para deduplicación e idempotencia.
+    \item \textbf{Opciones evaluadas y decisión:} se descartaron conservar cinco servicios con módulos acoplados y delegar la autenticación a un servidor Keycloak pesado sobre base compartida. Se decidió adoptar \textbf{siete microservicios orientados a subdominios de negocio} (\path{servicio-identidad}, \path{servicio-perfiles}, \path{servicio-ofertas}, \path{servicio-postulaciones}, \path{servicio-ingesta}, \path{servicio-notificaciones} y \path{servicio-reportes}), cada uno con su instancia \texttt{PostgreSQL} exclusiva (\textit{database per service}) y consultas inter-servicio restringidas a \texttt{gRPC}, JWKS o proyecciones de eventos en \texttt{RabbitMQ}.
+    \item \textbf{Consecuencias:} positivamente, elimina por completo el uso compartido de tablas y credenciales y aísla fallos de \texttt{Reportes}, \texttt{Notificaciones} o \texttt{Ingesta} respecto a los flujos transaccionales. Negativamente, eleva de cinco a siete el número de bases de datos orquestadas en \path{docker-compose.yml} e introduce consistencia eventual de segundos en reportes CQRS y alertas.
+\end{itemize}
+
+\subsection{ADR-004: Comunicación síncrona (REST/gRPC) y asíncrona (RabbitMQ con Outbox)}
+
+\begin{itemize}
+    \item \textbf{Archivo fuente:} \path{docs/adr/ADR-004-comunicacion-sincrona-asincrona.md} (Estado: Aceptado; Fecha: 02/12/2026; Autores: Luis Jeremy Jaramillo Acosta y Kenny Isaías España Vera; complementa a \texttt{ADR-002}).
+    \item \textbf{Contexto:} para la Entrega~2 se requería precisar la frontera entre Kong y los microservicios para respetar estrictamente el esquema \texttt{ErrorResponse} y las cabeceras HTTP de \path{api/openapi.yaml}, garantizar la publicación fiable de eventos sin transacciones distribuidas 2PC y formalizar el manejo de consumidores caídos.
+    \item \textbf{Opciones evaluadas y decisión:} se descartaron la transcodificación mediante \path{grpc-gateway} en Kong con Apache Kafka (sobredimensionado para el caudal estimado de $\approx 1\,000$ ofertas externas/mes y 50 usuarios concurrentes) y una arquitectura puramente síncrona HTTP/REST (que acoplaría \texttt{Postulaciones} a la disponibilidad de SMTP y \texttt{Reportes}). Se decidió que \textbf{Kong enrute HTTP/REST hacia controladores FastAPI}, reservar \textbf{gRPC sobre HTTP/2 + Protobuf} para invocaciones síncronas internas (\path{PerfilService.VerificarElegibilidad} y \path{OfertaService.VerificarVacante}, con \textit{deadline} de \texttt{2,0 s}, hasta 2 reintentos en lecturas y disyuntor tras 5 fallos por \texttt{30 s}) y operar \textbf{RabbitMQ~3.13} (\textit{exchange} durable \texttt{bolsa.eventos}) con patrón \textbf{Outbox transaccional}, colas durables por consumidor, deduplicación por \texttt{event\_id}, \texttt{DLQ} (\texttt{bolsa.eventos.dlx}) y saga coreografiada al cerrar vacantes.
+    \item \textbf{Consecuencias:} positivamente, asegura correspondencia exacta del borde con \path{api/openapi.yaml}, latencia submilisegundo en validaciones internas y entrega \textit{at-least-once} sin pérdida de eventos tras caídas. Negativamente, los servicios \texttt{Perfiles} y \texttt{Ofertas} exponen puertos duales (HTTP y gRPC \texttt{50051}/\texttt{50052}) y cada consumidor mantiene su tabla \texttt{eventos\_procesados}.
+\end{itemize}
+
+\subsection{ADR-005: Estrategia de contenerización \textit{multi-stage}, redes aisladas y Docker Compose}
+
+\begin{itemize}
+    \item \textbf{Archivo fuente:} \path{docs/adr/ADR-005-estrategia-contenerizacion.md} (Estado: Aceptado; Fecha: 02/12/2026; Autor: Luis Jeremy Jaramillo Acosta, Arquitecto).
+    \item \textbf{Contexto:} para eliminar la dependencia del entorno local de Python señalada en E1 y cumplir la reproducibilidad de E2 mediante un único comando \texttt{docker compose up}, se necesita construir imágenes livianas y seguras, aislar físicamente cada base de datos en red y evitar secretos en el repositorio.
+    \item \textbf{Opciones evaluadas y decisión:} se descartaron los \texttt{Dockerfile} de una sola etapa con usuario \texttt{root} sobre una red puente compartida y la migración anticipada a Kubernetes (Minikube/Kind). Se adoptó construcción \textbf{\textit{multi-stage} sobre \texttt{python:3.12-slim}} (etapa \texttt{builder} descartable hacia \texttt{/opt/venv} y etapa \texttt{runtime} con usuario no privilegiado \texttt{appuser}, \texttt{uid 10001} y \texttt{HEALTHCHECK}), segmentación en \path{net_edge}, \path{net_servicios} y siete redes privadas de datos (\texttt{internal: true}), volúmenes nombrados por servicio, variables externas con \path{.env.example} sin credenciales reales y arranque determinista condicionado por \texttt{condition: service\_healthy}.
+    \item \textbf{Consecuencias:} positivamente, reduce en más de un 60\,\% el tamaño de las imágenes finales, refuerza \textit{database per service} a nivel de red y evita errores de conexión en frío. Negativamente, la primera compilación exige descargar capas base y construir \texttt{/opt/venv} (mitigado con caché BuildKit) y requiere al menos $\approx 1{,}2\text{ GB}$ de RAM libre para levantar toda la pila local.
+\end{itemize}
+
+\subsection{ADR-006: Pasarela API Gateway con Kong declarativo, seguridad JWT \texttt{RS256} y control de tráfico}
+
+\begin{itemize}
+    \item \textbf{Archivo fuente:} \path{docs/adr/ADR-006-api-gateway-y-seguridad-jwt.md} (Estado: Aceptado; Fecha: 02/12/2026; Autor: Luis Jeremy Jaramillo Acosta, Arquitecto).
+    \item \textbf{Contexto:} los clientes web y móvil requieren un único punto de entrada que concentre el enrutamiento \path{/api/v1/*}, la validación sin estado de JWT, la mitigación de fuerza bruta, la inyección de \texttt{X-Correlation-ID} y el manejo uniforme de microservicios caídos sin depender en cada solicitud de llamadas síncronas hacia \texttt{servicio-identidad}.
+    \item \textbf{Opciones evaluadas y decisión:} se descartaron desarrollar una pasarela artesanal desde cero en FastAPI y utilizar tokens opacos validados en línea contra \texttt{servicio-identidad}. Se decidió desplegar \textbf{Kong Gateway OSS 3.x en modo \textit{DB-less}} (\path{gateway/kong.yml}) con verificación local de \textbf{JWT \texttt{RS256}} (acceso de \texttt{15 min}, \textit{refresh} rotativo de \texttt{7 días}, clave privada exclusiva en \texttt{servicio-identidad} y clave pública distribuida por JWKS), control de tasa en \texttt{redis-gateway} (\texttt{100 req/min} autenticado, \texttt{10 req/min} en \textit{login}, \texttt{fault\_tolerant: true}), tiempos límite de \texttt{2000 ms}/\texttt{3000 ms}, \texttt{retries: 0} en escrituras y respuestas controladas \texttt{502}/\texttt{503}/\texttt{504}.
+    \item \textbf{Consecuencias:} positivamente, aporta autenticación sin estado con sobrecarga de \texttt{1--2 ms}, tolerancia ante reinicios breves de \texttt{servicio-identidad} o \texttt{redis-gateway} y cero claves privadas expuestas en otros contenedores. Negativamente, un \textit{access token} emitido permanece vigente hasta agotar sus \texttt{15 min} salvo lista de revocación explícita y requiere sincronizar la clave pública en el arranque de Kong.
 \end{itemize}
 
 \section{Análisis de riesgos técnicos}

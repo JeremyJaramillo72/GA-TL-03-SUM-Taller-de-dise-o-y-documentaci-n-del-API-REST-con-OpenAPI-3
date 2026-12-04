@@ -394,6 +394,35 @@ Asignatura: Aplicaciones Distribuidas (ISR-701) — SPA 2026-2027
 
 ---
 
+## Sesión 14 — 03/12/2026
+
+- **Hora:** 22:30 – 23:10
+- **Modalidad:** Trabajo técnico en documentación LaTeX acumulativa de E2 (`Refs #39`)
+- **Presentes:** Luis Alberto Paca Pilataza
+
+### Temas tratados
+1. Sincronización con `origin/main` (`2f6823f`) incorporando `ADR-006` (`4e323dd`), el contrato `api/openapi.yaml` validado (`c0d6f45`) y los avances de `servicio-identidad` y `c4-nivel3-componentes.drawio`.
+2. Redacción en `docs/main.tex` de la sección **Arquitectura de microservicios (Entrega 2)**: contexto C4 Nivel 3 (con marcador controlado pendiente de exportar `figuras/c4-nivel3-componentes.png` en `#28`), justificación de la descomposición de 5 a 7 microservicios por áreas de negocio y tabla de propiedad de datos *database per service* (`ADR-003`).
+3. Redacción de la sección **API Gateway (Kong declarativo)**: tabla completa de las 18 rutas públicas y 24 operaciones de `api/openapi.yaml` mapeadas a sus cinco microservicios de destino, flujo de autenticación JWT `RS256`/JWKS con defensa en profundidad, límites de tasa (`100 req/min` autenticado y `10 req/min` en `login` sobre `redis-gateway` con `fault_tolerant: true`) y manejo controlado `502/503/504` (`ADR-006`).
+4. Redacción de la sección **Contrato del API REST (OpenAPI 3)**: convenciones de diseño (nombres en plural, `/api/v1`, paginación `contenido`+`pagina`, esquema único `ErrorResponse` con `400`, `BearerAuth`, `X-Correlation-ID` e `Idempotency-Key`), detalle con ejemplos JSON de tres *endpoints* representativos (`POST /api/v1/auth/login`, `GET /api/v1/ofertas` y `POST /api/v1/postulaciones`) e integración de la captura de validación sin errores (`evidencias/captura_validacion_openapi.png`).
+5. Actualización de la sección **Registros de decisiones de arquitectura (ADR)** con la síntesis fiel de `ADR-003`, `ADR-004`, `ADR-005` y `ADR-006`, además de actualizar la referencia de commit de `ADR-006` (`4e323dd`) en `tab:registro-cambios-e2`.
+
+### Decisiones tomadas
+| # | Decisión | Responsable | Evidencia |
+| :--- | :--- | :--- | :--- |
+| D28 | Integrar en `docs/main.tex` las secciones de microservicios, Kong API Gateway, contrato OpenAPI 3 (con `captura_validacion_openapi.png`) y la síntesis de `ADR-003`–`ADR-006` manteniendo `#39` abierto hasta incorporar la figura exportada de C4 Nivel 3 (`#28`) y la alineación final con `gateway/kong.yml` (`#29`). | Luis Paca | `docs/main.tex`, `BITACORA.md` — `Refs #39` |
+
+### Problemas resueltos
+- Se preservó la numeración de la Sección 7 referenciada en `tab:registro-cambios-e2` ubicando los nuevos capítulos arquitectónicos de E2 a partir de la Sección 9 (tras el modelo C4 base de E1), evitando solapamientos con el alcance del Issue `#37` (resiliencia, matriz RF y actualización CAP/riesgos).
+- Se ajustaron los anchos de columnas de las tres tablas nuevas y el ancho de línea de los bloques JSON para mantener `0` errores de compilación, `0` `Overfull \hbox` y `18/18` citas IEEE verificadas por `tests/test_referencias_bib.py`.
+
+### Pendientes para la próxima sesión
+- [ ] Incorporar la figura exportada `docs/figuras/c4-nivel3-componentes.png` (`#28`), verificar alineación con `gateway/kong.yml` (`#29`) y cerrar el Issue `#39`.
+- [ ] Documentar estrategia de contenerización (`Dockerfile` *multi-stage*, `docker-compose.yml`, redes, volúmenes, `.env.example`, *healthchecks*), comunicación asíncrona (RabbitMQ/Outbox/DLQ) y seguridad entre servicios (Issue `#20`).
+- [ ] Consolidar evidencias finales de la PoC, sesiones de diseño, tabla de aportes E1+E2, hoja SGA de 1 página y compilación final de `docs/main.pdf` (Issue `#40`).
+
+---
+
 <!-- Plantilla para nuevas sesiones (copiar debajo)
 
 ## Sesión N — DD/MM/2026
