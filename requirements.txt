@@ -4,3 +4,5 @@ protobuf>=5.29.1
 PyYAML>=6.0.2
 openapi-spec-validator>=0.9.0
 openapi-schema-validator>=0.9.0
+httpx>=0.27
+-r src/servicio_identidad/requirements.txt
