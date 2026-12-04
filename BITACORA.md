@@ -369,6 +369,31 @@ Asignatura: Aplicaciones Distribuidas (ISR-701) — SPA 2026-2027
 
 ---
 
+## Sesión 13 — 03/12/2026
+
+- **Hora:** 17:10 – 18:10
+- **Modalidad:** Trabajo técnico en repositorio local y auditoría QA del contrato OpenAPI 3 (Issue `#36`)
+- **Presentes:** Heiner Ariel Zambrano Ronquillo
+
+### Temas tratados
+1. Revisión de la alineación de los issues `#36`, `#37` y `#7` con el enunciado de `TA-PFC-E2`, verificando que no se solapen con los issues de documentación (`#39`, `#40` y `#20`) y reordenando el trabajo: `#36` hoy, `#37` el viernes y `#7` cuando exista el entorno con `docker compose up`.
+2. Auditoría de `api/openapi.yaml` (18 rutas y 24 operaciones) con `openapi-spec-validator`: 0 errores de especificación OpenAPI 3.0.3 y 7 pruebas de `tests/test_contrato_openapi.py` en estado `OK`.
+3. Implementación de la suite QA complementaria `tests/test_auditoria_openapi_qa.py` (5 pruebas): esquema `ErrorResponse` estricto y sus 9 respuestas estándar, cabeceras `X-Correlation-ID`, `Location` e `Idempotency-Key`, cobertura de `RF-01` a `RF-10`, coherencia con `ADR-003`, `ADR-004`, `proto/bolsa_uteq.proto` y `.env.example`, y rechazo de payloads inválidos en 7 esquemas de solicitud.
+
+### Decisiones tomadas
+| # | Decisión | Responsable | Evidencia |
+| :--- | :--- | :--- | :--- |
+| D27 | Mantener sin cambios `api/openapi.yaml` (0 errores) y agregar pruebas QA independientes de las de Kenny, junto con una captura fechada de la validación; el enum `EstadoPostulacion` de cuatro estados se documentará de forma coherente en `docs/main.tex` al redactar el Issue `#37`. | Heiner | `tests/test_auditoria_openapi_qa.py`, `evidencias/captura_validacion_openapi.png` — issue #36 |
+
+### Problemas resueltos
+- Se instalaron en Python 3.12 las dependencias de `requirements.txt` (`openapi-spec-validator` y `openapi-schema-validator`) que faltaban en el equipo, y se confirmó `api/openapi.yaml: OK` con código de salida 0.
+
+### Pendientes para la próxima sesión
+- [ ] Redactar en `docs/main.tex` la resiliencia (*timeouts*, reintentos y *circuit breaker*), la matriz completa `RF-01..RF-10 <-> microservicio <-> REST/gRPC/AMQP` y la actualización de CAP/PACELC y riesgos de E2 (Issue `#37`).
+- [ ] Implementar las pruebas de integración y conformidad contrato-PoC contra `docker compose up` cuando el entorno esté disponible (Issue `#7`).
+
+---
+
 <!-- Plantilla para nuevas sesiones (copiar debajo)
 
 ## Sesión N — DD/MM/2026
